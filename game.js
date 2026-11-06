@@ -7,16 +7,24 @@
   const { quizSpec, makeProblem } = window.MathQuiz;
   let scale = 1;
 
+  let lastW = 0, lastH = 0;
   function resize() {
+    const w = innerWidth || document.documentElement.clientWidth || document.body.clientWidth || W;
+    const h = innerHeight || document.documentElement.clientHeight || document.body.clientHeight || H;
+    if (w <= 0 || h <= 0) return;
+    lastW = w; lastH = h;
     const dpr = window.devicePixelRatio || 1;
-    const s = Math.min(innerWidth / W, innerHeight / H);
-    cv.style.width = W * s + 'px';
-    cv.style.height = H * s + 'px';
+    const s = Math.min(w / W, h / H);
+    cv.style.width = Math.round(W * s) + 'px';
+    cv.style.height = Math.round(H * s) + 'px';
     cv.width = Math.round(W * s * dpr);
     cv.height = Math.round(H * s * dpr);
     scale = (W * s * dpr) / W;
+    console.log(`Canvas resized: ${cv.width}x${cv.height}, scale=${scale}`);
   }
   addEventListener('resize', resize);
+  addEventListener('orientationchange', () => setTimeout(resize, 100));
+  window.addEventListener('load', resize);
   resize();
 
   // ---------- 유틸 ----------
@@ -478,7 +486,15 @@
 
   // ---------- 메인 루프 ----------
   let last = performance.now();
+  let frameCount = 0;
   function frame(now) {
+    frameCount++;
+    if (frameCount % 60 === 1) {
+      console.log(`Frame ${frameCount}, state=${state}, cv=${cv.width}x${cv.height}`);
+    }
+    if (cv.width === 0 || (innerWidth && (innerWidth !== lastW || innerHeight !== lastH))) {
+      resize();
+    }
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now; time += dt;
 
@@ -563,6 +579,15 @@
   // 테스트용 훅
   window.__mathping = {
     get state() { return state; }, get level() { return level; }, get quiz() { return quiz; },
-    startLevel, startQuiz, answer, finishLevel() { kills = target; if (isBossLevel(level)) { bossSpawned = true; boss = null; } },
+    startLevel, startQuiz, answer,
+    // 안드로이드 앱 래퍼용
+    pause() { if (state === 'play') { state = 'pause'; drag = null; } },
+    back() {
+      if (state === 'play') { state = 'pause'; drag = null; return true; }
+      if (state === 'pause') { state = 'play'; return true; }
+      if (state === 'over') { selLevel = level; state = 'title'; return true; }
+      return false; // 타이틀/퀴즈 등: 앱 종료 허용(퀴즈를 다 풀기 전엔 다음 레벨이 저장되지 않음)
+    },
+    finishLevel() { kills = target; if (isBossLevel(level)) { bossSpawned = true; boss = null; } },
   };
 })();

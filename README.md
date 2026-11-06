@@ -29,3 +29,11 @@ PWA 설치에는 HTTPS가 필요합니다. 이 폴더를 GitHub Pages / Netlify 
 ```powershell
 node tests/quiz.test.js
 ```
+
+## 안드로이드 APK 파일
+- **생성된 APK**: [MathPing-1.0.0.apk](file:///d:/OneDrive/Desktop/Add_Flight/dist/MathPing-1.0.0.apk)
+- **빌드 스크립트**: `powershell -ExecutionPolicy Bypass -File android\build-apk.ps1`
+- **스마트폰에 설치하는 방법**:
+  1. `dist/MathPing-1.0.0.apk` 파일을 스마트폰으로 전송 (USB 연결, 카카오톡 나에게 보내기, 구글 드라이브 등)
+  2. 스마트폰 파일 관리자(내 파일)에서 `MathPing-1.0.0.apk`를 터치하여 설치 ("출처를 알 수 없는 앱 설치 허용")
+  3. 인터넷 없이도 오프라인에서 전체화면 세로 모드로 실행됩니다.
