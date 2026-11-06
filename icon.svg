@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="110" fill="#ffd3ea"/>
+  <g fill="#ff5fa8">
+    <path d="M150 120c0-40-60-40-60 0 0 30 60 60 60 80 0-20 60-50 60-80 0-40-60-40-60 0z" transform="translate(-10 20)"/>
+    <path d="M362 120c0-40-60-40-60 0 0 30 60 60 60 80 0-20 60-50 60-80 0-40-60-40-60 0z" transform="translate(10 20)"/>
+  </g>
+  <circle cx="256" cy="280" r="150" fill="#ffe9f0"/>
+  <path d="M106 270a150 150 0 0 1 300 0q-150-70-300 0z" fill="#ff5fa8"/>
+  <ellipse cx="200" cy="295" rx="26" ry="38" fill="#4a2350"/>
+  <ellipse cx="312" cy="295" rx="26" ry="38" fill="#4a2350"/>
+  <circle cx="210" cy="280" r="11" fill="#fff"/>
+  <circle cx="322" cy="280" r="11" fill="#fff"/>
+  <ellipse cx="160" cy="345" rx="26" ry="15" fill="#ff8fb5"/>
+  <ellipse cx="352" cy="345" rx="26" ry="15" fill="#ff8fb5"/>
+  <path d="M232 350q24 26 48 0" stroke="#c2306a" stroke-width="10" fill="none" stroke-linecap="round"/>
+  <text x="256" y="480" font-family="sans-serif" font-weight="bold" font-size="64" text-anchor="middle" fill="#c2306a">+ −</text>
+</svg>
