@@ -35,9 +35,29 @@
 
   // ---------- 저장 ----------
   const SAVE = 'mathping_v1';
-  const save = { level: 1, max: 1 };
+  function getTodayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  const save = { level: 1, max: 1, todayDate: getTodayStr(), todayFails: 0 };
   try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE) || '{}')); } catch (e) { /* ignore */ }
   const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch (e) { /* ignore */ } };
+
+  const MAX_DAILY_FAILS = 3;
+  function checkDailyReset() {
+    const today = getTodayStr();
+    if (save.todayDate !== today) {
+      save.todayDate = today;
+      save.todayFails = 0;
+      persist();
+    }
+  }
+  checkDailyReset();
+
+  function getRemainingDailyFails() {
+    checkDailyReset();
+    return Math.max(0, MAX_DAILY_FAILS - (save.todayFails || 0));
+  }
 
   // ---------- 소리 ----------
   let actx = null;
@@ -178,12 +198,38 @@
   const diff = () => Math.min(level, 60);
   const isBossLevel = (lv) => lv % 5 === 0;
 
+  let failPrevLevel = 1;
+  let modalMsg = '';
+
+  function handleHeartDepleted(fromQuiz) {
+    checkDailyReset();
+    save.todayFails = (save.todayFails || 0) + 1;
+    failPrevLevel = level;
+    if (fromQuiz) {
+      level = Math.max(1, level - 1);
+      save.level = level;
+      selLevel = level;
+      persist();
+      state = 'quizLevelDown';
+    } else {
+      state = 'over';
+      drag = null;
+    }
+    persist();
+  }
+
   function startLevel(lv) {
+    checkDailyReset();
+    if (getRemainingDailyFails() <= 0) {
+      modalMsg = '오늘의 도전 기회(3회)를 모두 사용했어요!\n내일 다시 만나요 🌙';
+      return;
+    }
     level = lv; save.level = lv; save.max = Math.max(save.max, lv); persist();
     player = { x: W / 2, y: H - 90, r: 12, inv: 1.5 };
     bullets = []; enemies = []; eBullets = []; items = []; particles = [];
     kills = 0; target = 8 + Math.min(level, 30); spawnT = 0.8; fireT = 0;
     boss = null; bossSpawned = false; power = 0; lives = 3; clearT = 0;
+    modalMsg = '';
     state = 'play';
   }
 
@@ -222,7 +268,9 @@
     lives--; player.inv = 1.8; power = 0;
     burst(player.x, player.y, '#ff6fae', 16); sfx.hurt();
     if (navigator.vibrate) navigator.vibrate(120);
-    if (lives <= 0) { state = 'over'; drag = null; }
+    if (lives <= 0) {
+      handleHeartDepleted(false);
+    }
   }
 
   function killEnemy(e) {
@@ -338,22 +386,52 @@
 
   function startQuiz() {
     const spec = quizSpec(level);
-    quiz = { spec, idx: 0, prob: makeProblem(spec.digits), wrong: new Set(), shake: 0, good: 0, msg: '' };
+    quiz = {
+      spec,
+      idx: 0,
+      prob: makeProblem(spec),
+      wrong: new Set(),
+      probWrongCount: 0,
+      shake: 0,
+      good: 0,
+      msg: ''
+    };
     state = 'quiz';
   }
 
   function answer(v) {
-    if (quiz.good > 0) return;
+    if (quiz.good > 0 || state !== 'quiz') return;
     if (v === quiz.prob.ans) {
       sfx.good(); quiz.good = 0.8; quiz.msg = '정답이에요! 💖';
       burst(W / 2, 200, '#ffd34d', 18);
     } else {
-      sfx.bad(); quiz.wrong.add(v); quiz.shake = 0.4; quiz.msg = '다시 생각해 볼까요? 🤔';
-      if (navigator.vibrate) navigator.vibrate(80);
+      sfx.bad();
+      quiz.wrong.add(v);
+      quiz.shake = 0.4;
+      quiz.probWrongCount = (quiz.probWrongCount || 0) + 1;
+
+      // 1문제에 2번 틀리면 하트 1개씩 감소
+      if (quiz.probWrongCount >= 2) {
+        lives--;
+        burst(W / 2, 200, '#ff4f9a', 15);
+        sfx.hurt();
+        if (navigator.vibrate) navigator.vibrate(120);
+        if (lives <= 0) {
+          // 하트 소진 -> 레벨 1단계 다운
+          handleHeartDepleted(true);
+          return;
+        } else {
+          quiz.msg = '2번 틀려서 하트가 1개 줄었어요! 💔';
+        }
+      } else {
+        quiz.msg = '다시 생각해 볼까요? (2번 틀리면 하트 감소!) 🤔';
+        if (navigator.vibrate) navigator.vibrate(80);
+      }
     }
   }
 
   function updateQuiz(dt) {
+    if (state !== 'quiz') return;
     quiz.shake = Math.max(0, quiz.shake - dt);
     if (quiz.good > 0) {
       quiz.good -= dt;
@@ -363,7 +441,10 @@
           save.level = level + 1; save.max = Math.max(save.max, level + 1); persist();
           state = 'quizDone'; sfx.clear();
         } else {
-          quiz.prob = makeProblem(quiz.spec.digits); quiz.wrong = new Set(); quiz.msg = '';
+          quiz.prob = makeProblem(quiz.spec);
+          quiz.wrong = new Set();
+          quiz.probWrongCount = 0;
+          quiz.msg = '';
         }
       }
     }
@@ -433,25 +514,65 @@
   }
 
   function drawTitle() {
-    text('수학핑', W / 2, 110, 58, '#fff');
-    text('슈팅 대모험', W / 2, 168, 32, '#fff8b0', 'center', '#8a5cd6');
-    drawPlayer(W / 2, 260 + Math.sin(time * 2) * 8, time, false);
-    button(60, 340, 240, 70, `▶ 시작 (Lv ${selLevel})`, () => startLevel(selLevel));
-    if (save.max > 1) {
-      button(40, 430, 60, 50, '◀', () => { selLevel = Math.max(1, selLevel - (selLevel > 10 ? 10 : 1)); }, { color: '#b48cf0', stroke: '#6a3cb6' });
-      text(`레벨 선택`, W / 2, 455, 20, '#fff', 'center', '#6a3cb6');
-      button(260, 430, 60, 50, '▶', () => { selLevel = Math.min(save.max, selLevel + (selLevel >= 10 ? 10 : 1)); }, { color: '#b48cf0', stroke: '#6a3cb6' });
-      text(`최고 기록: Lv ${save.max}`, W / 2, 500, 16, '#fff', 'center', '#6a3cb6');
+    text('수학핑', W / 2, 95, 58, '#fff');
+    text('슈팅 대모험', W / 2, 150, 30, '#fff8b0', 'center', '#8a5cd6');
+    drawPlayer(W / 2, 235 + Math.sin(time * 2) * 8, time, false);
+
+    const rem = getRemainingDailyFails();
+    ctx.fillStyle = rem > 0 ? '#ff4f9a' : '#a99aad';
+    heart(W / 2 - 80, 305, 18);
+    text(`오늘 남은 도전 기회: ${rem} / 3회`, W / 2 + 10, 307, 17, rem > 0 ? '#fff' : '#e0d5e5', 'center', rem > 0 ? '#6a3cb6' : '#777');
+
+    if (rem > 0) {
+      button(60, 335, 240, 65, `▶ 시작 (Lv ${selLevel})`, () => startLevel(selLevel));
+    } else {
+      button(60, 335, 240, 65, '내일 만나요 🌙', () => {
+        modalMsg = '오늘의 도전 기회(3회)를 모두 사용했어요!\n내일 다시 만나요 🌙';
+      }, { color: '#b9aebf', stroke: '#8a7d90' });
     }
-    text('손가락으로 끌어서 움직여요!', W / 2, 560, 17, '#fff', 'center', '#6a3cb6');
-    text('레벨을 깨면 덧셈·뺄셈 문제가 나와요', W / 2, 588, 15, '#fff', 'center', '#6a3cb6');
+
+    if (save.max > 1) {
+      button(40, 415, 60, 48, '◀', () => { selLevel = Math.max(1, selLevel - (selLevel > 10 ? 10 : 1)); }, { color: '#b48cf0', stroke: '#6a3cb6' });
+      text(`레벨 선택`, W / 2, 439, 20, '#fff', 'center', '#6a3cb6');
+      button(260, 415, 60, 48, '▶', () => { selLevel = Math.min(save.max, selLevel + (selLevel >= 10 ? 10 : 1)); }, { color: '#b48cf0', stroke: '#6a3cb6' });
+      text(`최고 기록: Lv ${save.max}`, W / 2, 480, 16, '#fff', 'center', '#6a3cb6');
+    }
+
+    text('손가락으로 끌어서 움직여요!', W / 2, 545, 17, '#fff', 'center', '#6a3cb6');
+    text('1문제에 2번 틀리면 하트가 줄어요 (소진시 Lv다운)', W / 2, 572, 13, '#fff', 'center', '#8a5cd6');
+    text('하루 하트 소진은 3회까지만 가능해요', W / 2, 595, 13, '#fff8b0', 'center', '#c2306a');
+
+    if (modalMsg) {
+      drawModal(modalMsg, () => { modalMsg = ''; });
+    }
+  }
+
+  function drawModal(msg, onClose) {
+    ctx.fillStyle = 'rgba(40,20,50,0.55)';
+    ctx.fillRect(0, 0, W, H);
+    panel(200, 240);
+    const lines = msg.split('\n');
+    lines.forEach((line, i) => {
+      text(line, W / 2, 260 + i * 32, i === 0 ? 22 : 18, i === 0 ? '#ff4f9a' : '#6a3cb6', 'center', '#fff');
+    });
+    button(90, 360, 180, 50, '확인', onClose, { size: 20 });
   }
 
   function drawQuiz() {
     const q = quiz, pr = q.prob;
     const sx = q.shake > 0 ? Math.sin(q.shake * 60) * 8 : 0;
+
+    // 상단 하트 HUD
+    for (let i = 0; i < lives; i++) {
+      ctx.fillStyle = '#ff4f9a';
+      heart(24 + i * 26, 32, 22);
+    }
+    text(`Lv ${level}`, W / 2, 32, 22, '#fff', 'center', '#8a5cd6');
+    text(`기회: ${getRemainingDailyFails()}/3`, W - 50, 32, 15, '#fff', 'center', '#8a5cd6');
+
     panel(70, 230);
-    text(`Lv ${level} 수학 문제`, W / 2, 105, 22, '#fff', 'center', '#8a5cd6');
+    text(`Lv ${level} 수학 문제 (${q.idx + 1}/${q.spec.count})`, W / 2, 105, 20, '#fff', 'center', '#8a5cd6');
+
     // 진행 표시(별)
     const n = q.spec.count, gap = Math.min(26, 280 / n);
     for (let i = 0; i < n; i++) {
@@ -459,11 +580,14 @@
       star(W / 2 - ((n - 1) * gap) / 2 + i * gap, 138, 10, 0);
     }
     const str = `${pr.a} ${pr.op} ${pr.b} = ?`;
-    const size = str.length > 13 ? 40 : 50;
+    const size = str.length > 13 ? 38 : 48;
     ctx.save(); ctx.translate(sx, 0);
     text(str, W / 2, 205, size, '#ff4f9a', 'center', '#fff');
     ctx.restore();
-    if (q.msg) text(q.msg, W / 2, 265, 20, q.good > 0 ? '#ff4f9a' : '#8a5cd6', 'center', '#fff');
+
+    if (q.msg) {
+      text(q.msg, W / 2, 268, 16, q.good > 0 ? '#ff4f9a' : '#c2306a', 'center', '#fff');
+    }
 
     const colors = ['#ff7fb6', '#7fc8ff', '#ffb35c', '#8edc8a'];
     const strokes = ['#c2306a', '#2f78b8', '#c26a12', '#3d8f39'];
@@ -471,10 +595,30 @@
       const bx = 30 + (i % 2) * 155, by = 340 + Math.floor(i / 2) * 110;
       const correctShown = q.good > 0 && v === pr.ans;
       button(bx, by, 145, 90, String(v), () => answer(v), {
-        size: 36, disabled: q.wrong.has(v) || (q.good > 0 && !correctShown),
+        size: 34, disabled: q.wrong.has(v) || (q.good > 0 && !correctShown),
         color: colors[i], stroke: strokes[i],
       });
     });
+  }
+
+  function drawQuizLevelDown() {
+    drawPlayer(W / 2, 110 + Math.sin(time * 2) * 6, time, false);
+    panel(160, 380);
+    text('하트 소진! 레벨 다운 😢', W / 2, 205, 26, '#ff4f9a', 'center', '#fff');
+    text('문제를 틀려 하트가 모두 소진되었어요.', W / 2, 245, 16, '#6a3cb6', 'center', '#fff');
+    text(`레벨 1단계 하향: Lv ${failPrevLevel} ➔ Lv ${level}`, W / 2, 280, 20, '#ff4f9a', 'center', '#fff');
+
+    const rem = getRemainingDailyFails();
+    text(`오늘 남은 도전 기회: ${rem} / 3회`, W / 2, 320, 18, rem > 0 ? '#6a3cb6' : '#c2306a', 'center', '#fff');
+
+    if (rem > 0) {
+      button(60, 370, 240, 60, `Lv ${level} 다시 도전 ▶`, () => startLevel(level));
+      button(60, 445, 240, 50, '처음 화면', () => { selLevel = level; state = 'title'; }, { color: '#b48cf0', stroke: '#6a3cb6', size: 19 });
+    } else {
+      text('오늘의 도전 기회(3회)를 모두 사용했어요!', W / 2, 365, 15, '#c2306a', 'center', '#fff');
+      text('내일 다시 만나요 🌙', W / 2, 395, 22, '#ff4f9a', 'center', '#fff');
+      button(60, 445, 240, 55, '처음 화면', () => { selLevel = level; state = 'title'; }, { color: '#b48cf0', stroke: '#6a3cb6', size: 20 });
+    }
   }
 
   function drawOverlay(title, sub) {
@@ -522,13 +666,24 @@
         button(70, 395, 220, 55, '처음 화면', () => { selLevel = level; state = 'title'; }, { color: '#b48cf0', stroke: '#6a3cb6', size: 20 });
       }
       if (state === 'over') {
-        drawOverlay('아쉬워요!', '다시 도전해 볼까요?');
-        button(70, 320, 220, 60, '다시 도전', () => startLevel(level));
-        button(70, 395, 220, 55, '처음 화면', () => { selLevel = level; state = 'title'; }, { color: '#b48cf0', stroke: '#6a3cb6', size: 20 });
+        const rem = getRemainingDailyFails();
+        drawOverlay('아쉬워요!', '하트를 모두 잃었어요!');
+        text(`오늘 남은 기회: ${rem} / 3회`, W / 2, 290, 16, rem > 0 ? '#6a3cb6' : '#c2306a', 'center', '#fff');
+        if (rem > 0) {
+          button(70, 330, 220, 55, '다시 도전', () => startLevel(level));
+          button(70, 395, 220, 50, '처음 화면', () => { selLevel = level; state = 'title'; }, { color: '#b48cf0', stroke: '#6a3cb6', size: 20 });
+        } else {
+          text('오늘 3회를 모두 사용했어요!', W / 2, 335, 14, '#c2306a', 'center', '#fff');
+          text('내일 다시 만나요 🌙', W / 2, 360, 20, '#ff4f9a', 'center', '#fff');
+          button(70, 400, 220, 55, '처음 화면', () => { selLevel = level; state = 'title'; }, { color: '#b48cf0', stroke: '#6a3cb6', size: 20 });
+        }
       }
     } else if (state === 'quiz') {
       for (const pt of particles) { ctx.fillStyle = pt.color; star(pt.x, pt.y, pt.size, pt.life * 5); }
       drawQuiz();
+    } else if (state === 'quizLevelDown') {
+      for (const pt of particles) { ctx.fillStyle = pt.color; star(pt.x, pt.y, pt.size, pt.life * 5); }
+      drawQuizLevelDown();
     } else if (state === 'quizDone') {
       drawPlayer(W / 2, 130 + Math.sin(time * 3) * 6, time, false);
       panel(190, 280);
@@ -579,13 +734,19 @@
   // 테스트용 훅
   window.__mathping = {
     get state() { return state; }, get level() { return level; }, get quiz() { return quiz; },
+    get lives() { return lives; }, set lives(v) { lives = v; },
+    get todayFails() { checkDailyReset(); return save.todayFails; },
+    set todayFails(v) { save.todayFails = v; persist(); },
+    get remainingDailyFails() { return getRemainingDailyFails(); },
+    resetDaily() { save.todayFails = 0; save.todayDate = getTodayStr(); persist(); },
     startLevel, startQuiz, answer,
     // 안드로이드 앱 래퍼용
     pause() { if (state === 'play') { state = 'pause'; drag = null; } },
     back() {
+      if (modalMsg) { modalMsg = ''; return true; }
       if (state === 'play') { state = 'pause'; drag = null; return true; }
       if (state === 'pause') { state = 'play'; return true; }
-      if (state === 'over') { selLevel = level; state = 'title'; return true; }
+      if (state === 'over' || state === 'quizLevelDown') { selLevel = level; state = 'title'; return true; }
       return false; // 타이틀/퀴즈 등: 앱 종료 허용(퀴즈를 다 풀기 전엔 다음 레벨이 저장되지 않음)
     },
     finishLevel() { kills = target; if (isBossLevel(level)) { bossSpawned = true; boss = null; } },
