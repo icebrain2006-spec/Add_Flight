@@ -214,7 +214,7 @@
   }
 
   // ---------- 게임 인스턴스 및 라우팅 ----------
-  let currentMode = 'hub'; // 'hub', 'math', 'racing'
+  let currentMode = 'hub'; // 'hub', 'math', 'racing', 'hanja'
   let activeGame = null;
 
   function returnToHub() {
@@ -230,6 +230,7 @@
 
   const mathGame = window.createMathGame ? window.createMathGame(common) : null;
   const racingGame = window.createRacingGame ? window.createRacingGame(common) : null;
+  const hanjaGame = window.createHanjaGame ? window.createHanjaGame(common) : null;
 
   function setMode(mode) {
     ensureAudio();
@@ -240,6 +241,9 @@
     } else if (mode === 'racing' && racingGame) {
       currentMode = 'racing';
       activeGame = racingGame;
+    } else if (mode === 'hanja' && hanjaGame) {
+      currentMode = 'hanja';
+      activeGame = hanjaGame;
     } else {
       currentMode = 'hub';
       activeGame = null;
@@ -354,40 +358,48 @@
 
     // 메인 상단 타이틀
     ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-    rrect(20, 20, W - 40, 50, 16);
+    rrect(20, 16, W - 40, 46, 16);
     ctx.strokeStyle = '#ffb3d6';
     ctx.lineWidth = 2;
     ctx.stroke();
-    text('하츄핑 공부 대모험 ✨', W / 2, 45, 22, '#d63384', 'center', '#fff', 800);
+    text('하츄핑 공부 대모험 ✨', W / 2, 39, 21, '#d63384', 'center', '#fff', 800);
 
-    // 중앙 캐릭터 일러스트
-    drawHubMascot(W / 2, 145, hubTime);
+    // 중앙 캐릭터 일러스트 (상단 여백에 맞게 콤팩트 배치)
+    drawHubMascot(W / 2, 125, hubTime);
 
     // 모드 선택 안내 문구
-    text('오늘 배울 과목을 골라보세요!', W / 2, 225, 16, '#6f42c1', 'center', null, 700);
+    text('오늘 배울 과목을 골라보세요!', W / 2, 195, 15, '#6f42c1', 'center', null, 700);
 
     // 모드 1: 숫자핑 카드 버튼
     const mathLvl = mathGame ? mathGame.level : 1;
-    button(30, 260, 300, 115, '🔢 숫자핑 (수학 슈팅)', () => {
+    button(25, 215, 310, 88, '🔢 숫자핑 (수학 슈팅)', () => {
       setMode('math');
     }, '#ff6fa8', '#ffffff', `덧셈·뺄셈 & 비행기 슈팅 (Lv.${mathLvl})`);
 
     // 모드 2: 영어핑 카드 버튼
     const racingLvl = racingGame ? racingGame.level : 1;
-    button(30, 395, 300, 115, '🏎️ 영어핑 (단어 레이싱)', () => {
+    button(25, 315, 310, 88, '🏎️ 영어핑 (단어 레이싱)', () => {
       setMode('racing');
     }, '#7950f2', '#ffffff', `스피드 단어 레이싱 & 영단어 (Lv.${racingLvl})`);
+
+    // 모드 3: 한자핑 카드 버튼
+    const hanjaLvl = hanjaGame ? hanjaGame.level : 1;
+    const hanjaGrade = hanjaLvl <= 20 ? '8급' : '7급';
+    button(25, 415, 310, 88, '📜 한자핑 (한자 퀴즈)', () => {
+      setMode('hanja');
+    }, '#20c997', '#ffffff', `기초 한자 카드 맞추기 (Lv.${hanjaLvl} · ${hanjaGrade})`);
 
     // 하단 일일 상태 요약
     const mathRem = mathGame ? mathGame.remainingDailyFails : 3;
     const raceRem = racingGame ? racingGame.remainingDailyFails : 3;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-    rrect(30, 530, 300, 48, 14);
-    text('오늘 남은 하트 기회', W / 2, 545, 12, '#888', 'center');
-    text(`숫자핑: ${mathRem}/3회  |  영어핑: ${raceRem}/3회`, W / 2, 563, 14, '#ff3366', 'center', null, 700);
+    const hanjaRem = hanjaGame ? hanjaGame.remainingDailyFails : 3;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    rrect(25, 518, 310, 52, 14);
+    text('오늘 남은 하트 기회', W / 2, 533, 11, '#888', 'center');
+    text(`숫자핑: ${mathRem}회 | 영어핑: ${raceRem}회 | 한자핑: ${hanjaRem}회`, W / 2, 552, 13, '#ff3366', 'center', null, 700);
 
     // 버전 안내
-    text('v1.3.0 · 매일매일 신나는 학습 게임', W / 2, 608, 11, '#a68fb3', 'center');
+    text('v1.4.0 · 매일매일 신나는 학습 게임', W / 2, 608, 11, '#a68fb3', 'center');
   }
 
   // ---------- 메인 루프 ----------
@@ -407,6 +419,8 @@
     if (currentMode === 'math' && activeGame) {
       activeGame.render(dt);
     } else if (currentMode === 'racing' && activeGame) {
+      activeGame.render(dt);
+    } else if (currentMode === 'hanja' && activeGame) {
       activeGame.render(dt);
     } else {
       renderHub(dt);
@@ -490,4 +504,5 @@
   };
   window.__mathping = mathGame;
   window.__englishRacing = racingGame;
+  window.__hanjaping = hanjaGame;
 })();

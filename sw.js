@@ -1,11 +1,13 @@
 // 오프라인 실행용 서비스 워커
-const CACHE = 'hatchuping-study-v1.3.0';
+const CACHE = 'hatchuping-study-v1.4.0';
 const FILES = [
   './',
   './index.html',
   './game.js',
   './math_game.js',
   './racing_game.js',
+  './hanja_game.js',
+  './hanja.js',
   './words.js',
   './quiz.js',
   './manifest.webmanifest',
