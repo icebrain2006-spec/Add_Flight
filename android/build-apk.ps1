@@ -20,7 +20,7 @@ if (Test-Path $build) { Remove-Item $build -Recurse -Force }
 New-Item -ItemType Directory -Force "$build\assets\www", "$build\classes", "$build\dex" | Out-Null
 
 # 1) 웹 게임 파일 복사
-Copy-Item "$root\index.html", "$root\game.js", "$root\words.js", "$root\quiz.js", "$root\icon.svg" "$build\assets\www"
+Copy-Item "$root\index.html", "$root\game.js", "$root\math_game.js", "$root\racing_game.js", "$root\words.js", "$root\quiz.js", "$root\icon.svg" "$build\assets\www"
 
 # 2) 리소스 컴파일 + 링크
 & "$bt\aapt2.exe" compile --dir "$and\res" -o "$build\res.zip"; if ($LASTEXITCODE) { throw 'aapt2 compile 실패' }

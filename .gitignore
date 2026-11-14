@@ -1,3 +1,5 @@
 android/build/
 dist/
 *.idsig
+
+scratch/
