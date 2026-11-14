@@ -1,11 +1,11 @@
 {
-  "name": "수학핑 슈팅 대모험",
-  "short_name": "수학핑",
+  "name": "영어핑 단어 레이싱 대모험",
+  "short_name": "영어핑",
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "portrait",
-  "background_color": "#ffd3ea",
+  "background_color": "#9fe37d",
   "theme_color": "#ff7fb6",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },

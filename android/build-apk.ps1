@@ -1,4 +1,4 @@
-# 수학핑 APK 빌드 스크립트 (Gradle 없이 Android SDK build-tools로 직접 빌드)
+﻿# 수학핑 APK 빌드 스크립트 (Gradle 없이 Android SDK build-tools로 직접 빌드)
 # 사용: powershell -ExecutionPolicy Bypass -File android\build-apk.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -20,7 +20,7 @@ if (Test-Path $build) { Remove-Item $build -Recurse -Force }
 New-Item -ItemType Directory -Force "$build\assets\www", "$build\classes", "$build\dex" | Out-Null
 
 # 1) 웹 게임 파일 복사
-Copy-Item "$root\index.html", "$root\game.js", "$root\quiz.js", "$root\icon.svg" "$build\assets\www"
+Copy-Item "$root\index.html", "$root\game.js", "$root\words.js", "$root\quiz.js", "$root\icon.svg" "$build\assets\www"
 
 # 2) 리소스 컴파일 + 링크
 & "$bt\aapt2.exe" compile --dir "$and\res" -o "$build\res.zip"; if ($LASTEXITCODE) { throw 'aapt2 compile 실패' }

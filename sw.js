@@ -1,6 +1,6 @@
 // 오프라인 실행용 서비스 워커
-const CACHE = 'mathping-v1';
-const FILES = ['./', './index.html', './game.js', './quiz.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
+const CACHE = 'english-racing-v1';
+const FILES = ['./', './index.html', './game.js', './words.js', './quiz.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
