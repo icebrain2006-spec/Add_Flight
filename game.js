@@ -91,22 +91,35 @@
 
   // UI 버튼 및 패널
   const buttons = [];
-  function button(x, y, w, h, label, onClick, bg = '#ff6fa8', fg = '#fff', subText = '') {
-    buttons.push({ x, y, w, h, onClick });
+  function button(x, y, w, h, label, onClick, bgOrOpt = '#ff6fa8', fg = '#fff', subText = '') {
+    let bg = bgOrOpt;
+    let strokeCol = 'rgba(255,255,255,0.7)';
+    let fontSize = 20;
+    let isDisabled = false;
+
+    if (typeof bgOrOpt === 'object' && bgOrOpt !== null) {
+      isDisabled = !!bgOrOpt.disabled;
+      bg = isDisabled ? '#d9d2dc' : (bgOrOpt.color || '#ff7fb6');
+      strokeCol = isDisabled ? '#a99aad' : (bgOrOpt.stroke || 'rgba(255,255,255,0.7)');
+      fontSize = bgOrOpt.size || 20;
+    }
+
+    buttons.push({ x, y, w, h, onClick, disabled: isDisabled });
+
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,0.18)';
     rrect(x, y + 4, w, h, 14);
     ctx.fillStyle = bg;
     rrect(x, y, w, h, 14);
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.strokeStyle = strokeCol;
     ctx.lineWidth = 2;
     ctx.stroke();
 
     if (subText) {
-      text(label, x + w / 2, y + h / 2 - 8, 20, fg, 'center', null, 800);
+      text(label, x + w / 2, y + h / 2 - 8, fontSize, fg, 'center', null, 800);
       text(subText, x + w / 2, y + h / 2 + 14, 12, fg, 'center', null, 500);
     } else {
-      text(label, x + w / 2, y + h / 2, 20, fg, 'center', null, 800);
+      text(label, x + w / 2, y + h / 2, fontSize, fg, 'center', strokeCol, 800);
     }
     ctx.restore();
   }
@@ -206,6 +219,16 @@
       osc.stop(t + 0.5);
     }
   }
+
+  // sfx 객체 형태 호출 호환성 지원 (math_game.js 등 기존 모듈 완벽 호환)
+  sfx.shoot = () => sfx('shoot');
+  sfx.pop   = () => sfx('hit');
+  sfx.hurt  = () => sfx('hit');
+  sfx.item  = () => sfx('correct');
+  sfx.clear = () => sfx('win');
+  sfx.good  = () => sfx('correct');
+  sfx.bad   = () => sfx('hit');
+  sfx.click = () => sfx('click');
 
   // ---------- 날짜 유틸 ----------
   function getTodayStr() {
@@ -416,14 +439,18 @@
     ctx.save();
     ctx.scale(scale, scale);
 
-    if (currentMode === 'math' && activeGame) {
-      activeGame.render(dt);
-    } else if (currentMode === 'racing' && activeGame) {
-      activeGame.render(dt);
-    } else if (currentMode === 'hanja' && activeGame) {
-      activeGame.render(dt);
-    } else {
-      renderHub(dt);
+    try {
+      if (currentMode === 'math' && activeGame) {
+        activeGame.render(dt);
+      } else if (currentMode === 'racing' && activeGame) {
+        activeGame.render(dt);
+      } else if (currentMode === 'hanja' && activeGame) {
+        activeGame.render(dt);
+      } else {
+        renderHub(dt);
+      }
+    } catch (err) {
+      console.error('Frame render error:', err);
     }
 
     ctx.restore();
@@ -450,8 +477,9 @@
     for (let i = buttons.length - 1; i >= 0; i--) {
       const b = buttons[i];
       if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
+        if (b.disabled) return;
         sfx('click');
-        b.onClick();
+        if (typeof b.onClick === 'function') b.onClick();
         return;
       }
     }

@@ -79,3 +79,24 @@
   4. **빌드 및 배포 (`android/build-apk.ps1`, `version.txt`)**:
      - v1.4.0 갱신 및 `dist/MathPing-1.4.0.apk` 서명 빌드 완료.
      - E2E 브라우저 자동화 테스트([test_hanja_hub.js](file:///d:/OneDrive/Desktop/Add_Flight/scratch/test_hanja_hub.js)) 및 단위 테스트([tests/hanja.test.js](file:///d:/OneDrive/Desktop/Add_Flight/tests/hanja.test.js)) 100% 통과.
+
+## 2026-11-15 숫자핑 플레이 중 멈춤 버그 수정 (v1.4.1)
+- **현상**: 숫자핑 게임 플레이 도중 화면이 완전히 멈춰버림(프리징).
+- **원인 분석**:
+  1. **사운드 인터페이스 불일치로 인한 Uncaught TypeError**:
+     - 기존 단일 `game.js` 시절에는 `sfx.pop()`, `sfx.hurt()`, `sfx.clear()`, `sfx.item()`, `sfx.good()`, `sfx.bad()` 객체 메서드 형태를 사용했음.
+     - 통합 허브 리팩토링 시 공통 사운드가 `sfx(name)` 함수 형태로 변경되었으나, `math_game.js`는 분리되면서 기존 객체 메서드 호출 방식을 유지하고 있었음.
+     - 게임 도중 플레이어가 총알로 첫 적을 격추하는 순간 `killEnemy()` -> `sfx.pop()`이 실행되면서 `TypeError: sfx.pop is not a function`이 발생하여 브라우저의 `requestAnimationFrame(frame)` 루프가 즉시 중단되고 화면이 멈춤.
+  2. **유틸리티 파라미터 불일치**:
+     - `button(x, y, w, h, label, cb, opt = {})` 호출 시 옵션 객체(`opt.disabled`, `opt.color` 등)가 신규 `button`의 `bg` 파라미터에 할당되어 스타일 왜곡 및 disabled 방어 누락 위험 존재.
+     - `star(x, y, r, rot = 0)` 호출 시 신규 5각별 `star(x, y, r1, r2)`와 파라미터가 달라 회전각 대신 안쪽 반지름으로 해석되는 문제.
+- **해결 조치**:
+  1. `game.js`의 `sfx` 함수에 `sfx.pop`, `sfx.hurt`, `sfx.item`, `sfx.clear`, `sfx.good`, `sfx.bad`, `sfx.shoot`, `sfx.click` 메서드를 바인딩하여 함수/객체 양방향 호출 호환성 100% 보장.
+  2. `math_game.js` 내부에도 자체 방어 래퍼 `sfx` 객체를 선언하여 어떤 환경에서도 안전하게 호출되도록 이중 보호.
+  3. `math_game.js` 고유의 `heart`, `star`, `rrect` 드로잉 헬퍼를 모듈 내부에 독립 캡슐화하여 파라미터 충돌 방지.
+  4. `game.js`의 `button` 함수가 `opt` 객체 형태와 문자열 색상 형태를 모두 다형성(polymorphic)으로 지원하도록 개선하고, `b.disabled`일 때 클릭 차단.
+  5. `game.js`의 `frame()` 메인 렌더 루프에 `try...catch` 2차 보호를 적용하여 예외 발생 시에도 게임 루프가 중단되지 않도록 방어.
+- **검증**:
+  - `scratch/repro_mathping.js`로 `sfx.pop is not a function` 오류 재현 확인.
+  - 수정 후 `scratch/test_mathping_full_flow.js`로 레벨 1 슈팅 적 처치 ➔ 클리어 ➔ 수학 퀴즈 출제 ➔ 정답 입력 ➔ `quizDone` ➔ 레벨 2 전환 및 허브 복귀 전 과정 오류 없음 검증 완료.
+  - `dist/MathPing-1.4.1.apk` 정식 서명 빌드 완료.
