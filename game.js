@@ -349,98 +349,82 @@
     return false;
   }
 
-  // ---------- 메인 허브 렌더링 (첨부 캐릭터 초원 테마 + 마법 농장 + 랜덤 미션) ----------
+  // ---------- 메인 허브 렌더링 (심플 & 시원한 동화 초원 레이아웃) ----------
   let hubTime = 0;
   function renderHub(dt) {
     hubTime += dt;
     checkHubDaily();
 
     // 1. 첨부 캐릭터 컨셉의 화창한 동화 초원 + 나비 배경
-    if (Art) Art.drawMeadowBackdrop(ctx, W, H, hubTime, { horizonY: 485, showPath: true });
+    if (Art) Art.drawMeadowBackdrop(ctx, W, H, hubTime, { horizonY: 465, showPath: true });
 
-    // 2. 상단 포인트 & 간식 당첨 진행 카드
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.93)';
-    rrect(14, 12, W - 28, 74, 18);
-    ctx.strokeStyle = '#ff9ec4'; ctx.lineWidth = 2.5; ctx.stroke();
+    // 2. 게임 타이틀: 위쪽 가운데 정렬 단독 배치
+    text('이서의 대모험', W / 2, 50, 34, '#ff4f9a', 'center', '#ffffff', 800);
+    if (Art) {
+      Art.sparkle(ctx, 52, 42, 8, '#ffe066', 0.85 + Math.sin(hubTime * 4) * 0.15);
+      Art.sparkle(ctx, W - 52, 42, 8, '#ffe066', 0.85 + Math.cos(hubTime * 4) * 0.15);
+    }
 
-    text('이서의 대모험 ✨', 28, 32, 18, '#d63384', 'left', null, 800);
+    // 3. 중앙 이서 원형 초상화 + 양옆 알/동물 친구
     const farmAnimals = farmGame ? farmGame.animals.length : 0;
     const farmEggs = farmGame ? farmGame.eggs : 1;
-    text(`🥚 알 ${farmEggs}개  ·  🐾 동물 친구 ${farmAnimals}마리`, 28, 52, 11.5, '#099268', 'left', null, 700);
-
-    // 보유 포인트 배지
-    ctx.fillStyle = '#fff3bf';
-    rrect(W - 118, 20, 92, 34, 12);
-    ctx.strokeStyle = '#fcc419'; ctx.lineWidth = 2; ctx.stroke();
-    text(`⭐ ${hubSave.points} P`, W - 72, 37, 15, '#d9480f', 'center', null, 800);
-
-    // 간식 당첨까지 남은 포인트 사용 게이지
-    const spent = hubSave.totalSpentPoints || 0;
-    const snackProg = spent % 1000;
-    const barX = 28, barY = 67, barW = W - 56, barH = 11;
-    ctx.fillStyle = '#f1f3f5'; rrect(barX, barY, barW, barH, 5.5);
-    ctx.fillStyle = '#ffa94d'; rrect(barX, barY, Math.max(8, barW * (snackProg / 1000)), barH, 5.5);
-    text(`🍪 간식 당첨까지 ${snackProg} / 1000 P 사용`, W / 2, 72.5, 9.5, '#5c3d7a', 'center', null, 800);
-
-    // 3. 중앙 첨부 캐릭터(이서) 원형 초상화 + 부화한 동물 친구들 응원!
     if (Art) {
-      Art.drawYiseoPortrait(ctx, W / 2, 152, 48, hubTime);
+      Art.drawYiseoPortrait(ctx, W / 2, 162, 60, hubTime);
       const list = farmGame ? farmGame.animals : [];
       if (list.length > 0) {
-        Art.drawPet(ctx, list[0].speciesId, 66, 174, 0.9, hubTime, 'happy', list[0].accessory);
+        Art.drawPet(ctx, list[0].speciesId, 56, 184, 0.92, hubTime, 'happy', list[0].accessory);
         if (list.length > 1) {
-          Art.drawPet(ctx, list[1].speciesId, W - 66, 174, 0.9, hubTime + 0.7, 'happy', list[1].accessory);
+          Art.drawPet(ctx, list[1].speciesId, W - 56, 184, 0.92, hubTime + 0.7, 'happy', list[1].accessory);
         } else if (farmEggs > 0) {
-          Art.drawEgg(ctx, W - 66, 172 + Math.sin(hubTime * 3) * 3, 0.72, hubTime, 0);
+          Art.drawEgg(ctx, W - 56, 182 + Math.sin(hubTime * 3) * 3, 0.72, hubTime, 0);
         }
       } else if (farmEggs > 0) {
-        Art.drawEgg(ctx, 68, 174 + Math.sin(hubTime * 3) * 3, 0.75, hubTime, 0);
-        Art.drawPet(ctx, 'bunny', W - 68, 176, 0.85, hubTime + 0.5, 'happy');
+        Art.drawEgg(ctx, 58, 184 + Math.sin(hubTime * 3) * 3, 0.75, hubTime, 0);
+        Art.drawPet(ctx, 'bunny', W - 58, 186, 0.88, hubTime + 0.5, 'happy');
       }
     }
 
-    // 4. 오늘의 랜덤 미션 메인 카드
+    // 4. 이서 사진 바로 아래: 포인트 · 알 개수 · 친구 수 (깔끔한 1카드)
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.93)';
+    rrect(24, 242, W - 48, 66, 20);
+    ctx.strokeStyle = '#ffbdd6';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // 3등분: 포인트 | 알 | 친구
+    const colW = (W - 48) / 3;
+    const rowY = 266;
+    text(`⭐ ${hubSave.points} P`, 24 + colW * 0.5, rowY, 15, '#d9480f', 'center', null, 800);
+    text(`🥚 ${farmEggs}개`,         24 + colW * 1.5, rowY, 15, '#d63384', 'center', null, 800);
+    text(`🐾 ${farmAnimals}마리`,    24 + colW * 2.5, rowY, 15, '#099268', 'center', null, 800);
+
+    // 얇은 간식 당첨 게이지 바
+    const spent = hubSave.totalSpentPoints || 0;
+    const snackProg = spent % 1000;
+    const barX = 40, barY = 289, barW = W - 80, barH = 10;
+    ctx.fillStyle = '#f1f3f5'; rrect(barX, barY, barW, barH, 5);
+    ctx.fillStyle = '#ffa94d'; rrect(barX, barY, Math.max(8, barW * (snackProg / 1000)), barH, 5);
+    text(`🍪 ${snackProg} / 1000 P`, W / 2, barY + 5, 9, '#5c3d7a', 'center', null, 800);
+    ctx.restore();
+
+    // 5. 배정된 게임 출발 버튼 (군더더기 설명 없이 버튼만 깔끔하게!)
     const mode = hubSave.assignedMode;
     const meta = MODE_META[mode];
     const assignedGame = getGameByMode(mode);
     const curLvl = assignedGame ? assignedGame.level : 1;
-    const lvlBadge = mode === 'hanja' ? `Lv.${curLvl} (${curLvl <= 20 ? '8급' : '7급'})` : `Lv.${curLvl}`;
 
-    panel(224, 186, 328);
-    ctx.fillStyle = '#fff0f6';
-    rrect(76, 212, 208, 25, 12.5);
-    ctx.strokeStyle = '#ff85c0'; ctx.lineWidth = 2; ctx.stroke();
-    text('🎲 지금 도전할 랜덤 미션!', W / 2, 224.5, 12.5, '#d63384', 'center', null, 800);
-
-    text(`${meta.icon} ${meta.title}`, W / 2, 258, 21, meta.stroke, 'center', null, 800);
-    text(`${meta.desc} · ${lvlBadge}`, W / 2, 284, 12.5, '#5c3d7a', 'center', null, 700);
-
-    button(40, 304, 280, 62, `▶ ${meta.name} 출발하기!`, () => {
+    button(34, 338, W - 68, 70, `${meta.icon} ${meta.name} 출발! (Lv.${curLvl})`, () => {
       setMode(mode);
-    }, meta.color, '#ffffff', '클리어하면 다음 랜덤 게임 & 3회마다 새 알 🥚');
+    }, meta.color, '#ffffff');
 
-    // 3개 과목 진행 상태 미니 표시 (배정 외 잠금)
-    const miniW = 96, gap = 8, sx = (W - (miniW * 3 + gap * 2)) / 2;
-    MODES.forEach((m, i) => {
-      const mx = sx + i * (miniW + gap), my = 376;
-      const isOn = m === mode;
-      ctx.fillStyle = isOn ? '#fff0f6' : '#f8f9fa';
-      rrect(mx, my, miniW, 24, 8);
-      text(isOn ? `${MODE_META[m].icon} 진행 중` : `🔒 ${MODE_META[m].name}`, mx + miniW / 2, my + 12, 10.5, isOn ? '#d63384' : '#adb5bd', 'center', null, 800);
-    });
-
-    // 5. 이서의 마법 농장 입장 버튼 (알 깨기 / 동물 키우기 / 악세사리)
-    const farmSub = farmEggs > 0
-      ? `신비한 알 ${farmEggs}개 대기 중! 포인트로 깨워보세요 🥚`
-      : `귀여운 동물 친구 ${farmAnimals}마리와 놀아요 🍎🎀`;
-    button(24, 426, 312, 74, '🏡 이서의 마법 농장 가기', () => {
+    // 6. 마법 농장 버튼 (설명 없이 깔끔하게!)
+    button(34, 428, W - 68, 66, '🏡 이서의 마법 농장', () => {
       setMode('farm');
-    }, '#40c057', '#ffffff', farmSub);
+    }, '#40c057', '#ffffff');
 
-    // 6. 하단 요약
-    const toNextEgg = 3 - ((hubSave.clearedMissions || 0) % 3);
-    text(`새 알까지 게임 ${toNextEgg}번 클리어!  |  오늘 ⭐ ${hubSave.todayPoints} P`, W / 2, 526, 12.5, '#ffffff', 'center', '#2b8a3e', 800);
-    text('v3.0.0 · 문제를 맞혀 포인트를 모아 동물을 키워요!', W / 2, 552, 11, '#ffffff', 'center', '#3b5bdb', 700);
+    // 7. 버전만 아주 심플하게 (설명 없음)
+    text('v3.0.1', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
   }
 
   // 플로팅 포인트, 새 알 배너, 1000P 간식 당첨 팝업 오버레이
