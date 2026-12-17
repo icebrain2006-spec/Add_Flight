@@ -153,24 +153,34 @@
       ctx.fill();
     }
 
-    // 초원 위 알록달록 꽃들
-    drawFlower(ctx, 32, H - 52, 9, '#ff8787', '#ffe066');
-    drawFlower(ctx, 68, H - 28, 6.5, '#b197fc', '#ffe066');
-    drawFlower(ctx, W - 36, H - 46, 8.5, '#ff85c0', '#ffe066');
-    drawFlower(ctx, W - 78, H - 22, 6, '#ffe066', '#ff8787');
-    drawFlower(ctx, W * 0.48, H - 18, 5.5, '#74c0fc', '#fff3bf');
+    // 초원 위 몽글몽글 덤불 + 알록달록 꽃들
+    ctx.fillStyle = '#5c940d';
+    circle(ctx, 18, H - 14, 24); circle(ctx, 44, H - 6, 18);
+    circle(ctx, W - 18, H - 12, 24); circle(ctx, W - 46, H - 4, 18);
+    ctx.fillStyle = '#74b816';
+    circle(ctx, 22, H - 20, 18); circle(ctx, W - 22, H - 18, 18);
 
-    // 나비 2마리 (첨부 이미지 시그니처!)
-    drawButterfly(ctx, 48 + Math.sin(t * 1.1) * 14, 150 + Math.cos(t * 1.7) * 10, t, 0.9, 'purple');
-    drawButterfly(ctx, W - 46 + Math.cos(t * 1.3) * 14, 132 + Math.sin(t * 1.5) * 10, t + 1.2, 0.9, 'warm');
+    drawFlower(ctx, 34, H - 54, 9.5, '#ff8787', '#ffe066');
+    drawFlower(ctx, 74, H - 28, 7, '#b197fc', '#ffe066');
+    drawFlower(ctx, W - 36, H - 48, 9, '#ff85c0', '#ffe066');
+    drawFlower(ctx, W - 82, H - 22, 6.5, '#ffe066', '#ff8787');
+    drawFlower(ctx, W * 0.44, H - 24, 6, '#74c0fc', '#fff3bf');
+
+    // 나비 2마리 (상단 하늘 여백에 배치해 캐릭터/알과 겹치지 않게!)
+    drawButterfly(ctx, 42 + Math.sin(t * 1.2) * 10, 96 + Math.cos(t * 1.8) * 7, t, 0.85, 'purple');
+    drawButterfly(ctx, W - 42 + Math.cos(t * 1.3) * 10, 102 + Math.sin(t * 1.6) * 7, t + 1.2, 0.85, 'warm');
   }
 
-  // 첨부 이미지 원형 초상화 프레임 (허브/프로필용)
+  // 첨부 이미지 원형 초상화 프레임 (보석 테두리 + 부드러운 그림자 + 꽃 장식)
   function drawYiseoPortrait(ctx, cx, cy, r, t = 0) {
     ctx.save();
-    // 후광 반짝임
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-    circle(ctx, cx, cy, r + 7 + Math.sin(t * 3.5) * 2);
+    // 부드러운 원형 그림자
+    ctx.fillStyle = 'rgba(40, 65, 110, 0.16)';
+    circle(ctx, cx, cy + 7, r + 4);
+
+    // 은은한 후광 반짝임
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    circle(ctx, cx, cy, r + 9 + Math.sin(t * 3.5) * 2);
 
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -178,7 +188,6 @@
     ctx.save();
     ctx.clip();
     if (heroReady && heroImg) {
-      // 첨부 이미지의 얼굴+별 마법봉 영역을 정교하게 프레이밍
       const sw = heroImg.width;
       const sh = heroImg.height;
       const cropSize = sw;
@@ -191,17 +200,22 @@
     }
     ctx.restore();
 
-    // 황금 + 핑크 이중 테두리
+    // 3중 보석 프레임 (골드 + 화이트 + 핑크)
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 5;
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = '#ff85c0';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(cx, cy, r + 2.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, cy, r + 3.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#ffe066';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(cx, cy, r - 2.5, 0, Math.PI * 2); ctx.stroke();
 
-    // 반짝이 별
-    sparkle(ctx, cx - r * 0.82, cy - r * 0.6, 7, '#ffe066', 0.8 + Math.sin(t * 4) * 0.2);
-    sparkle(ctx, cx + r * 0.85, cy - r * 0.45, 6, '#fff3bf', 0.8 + Math.cos(t * 4.5) * 0.2);
+    // 프레임 장식 꽃 & 반짝이
+    drawFlower(ctx, cx - r * 0.72, cy + r * 0.68, 7.5, '#ff85c0', '#ffe066');
+    drawFlower(ctx, cx + r * 0.76, cy + r * 0.64, 6.5, '#ffe066', '#ff8787');
+    sparkle(ctx, cx - r * 0.88, cy - r * 0.56, 8, '#ffe066', 0.8 + Math.sin(t * 4) * 0.2);
+    sparkle(ctx, cx + r * 0.90, cy - r * 0.42, 6.5, '#fff3bf', 0.8 + Math.cos(t * 4.5) * 0.2);
     ctx.restore();
   }
 

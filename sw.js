@@ -1,5 +1,5 @@
 // 자동 업데이트 지원(Network-First) + 오프라인 실행용 서비스 워커
-const CACHE = 'yiseo-adventure-v3.0.1';
+const CACHE = 'yiseo-adventure-v3.0.2';
 const FILES = [
   './',
   './index.html',

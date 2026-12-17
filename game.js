@@ -171,46 +171,83 @@
   };
   const text = (str, x, y, sz = 16, col = '#333', align = 'center', strokeCol = null, weight = 700) => {
     ctx.save();
-    ctx.font = `${weight} ${sz}px "NanumSquareRound", "Jua", "Malgun Gothic", "Noto Sans KR", sans-serif`;
+    ctx.font = `${weight} ${sz}px "Jua", "NanumSquareRound", "Malgun Gothic", "Noto Sans KR", sans-serif`;
     ctx.textAlign = align; ctx.textBaseline = 'middle';
     if (strokeCol) {
-      ctx.strokeStyle = strokeCol; ctx.lineWidth = Math.max(3, sz / 5.5); ctx.lineJoin = 'round';
+      ctx.strokeStyle = strokeCol; ctx.lineWidth = Math.max(3, sz / 5.2); ctx.lineJoin = 'round';
       ctx.strokeText(str, x, y);
     }
     ctx.fillStyle = col; ctx.fillText(str, x, y);
     ctx.restore();
   };
 
-  // 입체 젤리 버튼
+  // 색상 밝기 조절 (3D 캔디 버튼 그라데이션용)
+  function shadeColor(hex, percent) {
+    if (typeof hex !== 'string' || !hex.startsWith('#') || hex.length !== 7) return hex;
+    const num = parseInt(hex.slice(1), 16);
+    const r = Math.min(255, Math.max(0, (num >> 16) + percent));
+    const g = Math.min(255, Math.max(0, ((num >> 8) & 0x00ff) + percent));
+    const b = Math.min(255, Math.max(0, (num & 0x0000ff) + percent));
+    return `rgb(${r},${g},${b})`;
+  }
+
+  // 탱글탱글한 3D 캔디 그라데이션 버튼
   const buttons = [];
   function button(x, y, w, h, label, onClick, bgOrOpt = '#ff6fa8', fg = '#fff', subText = '') {
-    let bg = bgOrOpt, strokeCol = 'rgba(255,255,255,0.85)', textStroke = null, fontSize = 18, isDisabled = false;
+    let bg = bgOrOpt, strokeCol = 'rgba(255,255,255,0.92)', textStroke = null, fontSize = 19, isDisabled = false;
     if (typeof bgOrOpt === 'object' && bgOrOpt !== null) {
       isDisabled = !!bgOrOpt.disabled;
       bg = isDisabled ? '#d9d2dc' : (bgOrOpt.color || '#ff7fb6');
-      strokeCol = isDisabled ? '#b5a8bd' : (bgOrOpt.stroke || 'rgba(255,255,255,0.85)');
+      strokeCol = isDisabled ? '#b5a8bd' : (bgOrOpt.stroke || 'rgba(255,255,255,0.92)');
       textStroke = isDisabled ? '#998ca1' : (bgOrOpt.stroke || null);
       fontSize = bgOrOpt.size || 20;
     }
     buttons.push({ x, y, w, h, onClick, disabled: isDisabled });
 
+    const radius = Math.min(24, h * 0.42);
     ctx.save();
-    ctx.fillStyle = 'rgba(74, 35, 80, 0.16)'; rrect(x, y + 4.5, w, h, 18);
-    ctx.fillStyle = bg; rrect(x, y, w, h, 18);
-    if (!isDisabled) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-      rrect(x + 8, y + 4, w - 16, Math.max(7, h * 0.34), 10);
+    // 1. 부드러운 바닥 그림자
+    ctx.fillStyle = 'rgba(35, 25, 60, 0.20)';
+    rrect(x + 1, y + 7, w, h, radius);
+
+    // 2. 3D 입체 하단 엣지 (어두운 톤)
+    ctx.fillStyle = isDisabled ? '#adb5bd' : shadeColor(bg, -38);
+    rrect(x, y + 4, w, h, radius);
+
+    // 3. 상하 2톤 그라데이션 본체
+    if (!isDisabled && typeof bg === 'string' && bg.startsWith('#') && bg.length === 7) {
+      const grad = ctx.createLinearGradient(0, y, 0, y + h);
+      grad.addColorStop(0, shadeColor(bg, 26));
+      grad.addColorStop(0.55, bg);
+      grad.addColorStop(1, shadeColor(bg, -14));
+      ctx.fillStyle = grad;
+    } else {
+      ctx.fillStyle = bg;
     }
-    ctx.strokeStyle = strokeCol; ctx.lineWidth = 2.4;
+    rrect(x, y, w, h, radius);
+
+    // 4. 유리 광택 하이라이트 (캔디 느낌)
+    if (!isDisabled) {
+      const gloss = ctx.createLinearGradient(0, y + 3, 0, y + h * 0.46);
+      gloss.addColorStop(0, 'rgba(255, 255, 255, 0.48)');
+      gloss.addColorStop(1, 'rgba(255, 255, 255, 0.04)');
+      ctx.fillStyle = gloss;
+      rrect(x + 10, y + 3, w - 20, Math.max(8, h * 0.42), radius * 0.65);
+    }
+
+    // 5. 화이트 외곽선
+    ctx.strokeStyle = strokeCol; ctx.lineWidth = 2.6;
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(x, y, w, h, 18); else ctx.rect(x, y, w, h);
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, radius); else ctx.rect(x, y, w, h);
     ctx.stroke();
 
+    // 6. 선명한 텍스트 (살짝 그림자)
+    const labelStroke = textStroke || (isDisabled ? null : 'rgba(40, 20, 60, 0.28)');
     if (subText) {
-      text(label, x + w / 2, y + h / 2 - 9, fontSize, fg, 'center', textStroke, 800);
+      text(label, x + w / 2, y + h / 2 - 9, fontSize, fg, 'center', labelStroke, 700);
       text(subText, x + w / 2, y + h / 2 + 12, 11.5, fg, 'center', null, 600);
     } else {
-      text(label, x + w / 2, y + h / 2 + 1, fontSize, fg, 'center', textStroke, 800);
+      text(label, x + w / 2, y + h / 2 + 1, fontSize, fg, 'center', labelStroke, 700);
     }
     ctx.restore();
   }
@@ -349,7 +386,7 @@
     return false;
   }
 
-  // ---------- 메인 허브 렌더링 (심플 & 시원한 동화 초원 레이아웃) ----------
+  // ---------- 메인 허브 렌더링 (고퀄리티 동화 게임 로고 & 폴리싱 레이아웃) ----------
   let hubTime = 0;
   function renderHub(dt) {
     hubTime += dt;
@@ -358,73 +395,107 @@
     // 1. 첨부 캐릭터 컨셉의 화창한 동화 초원 + 나비 배경
     if (Art) Art.drawMeadowBackdrop(ctx, W, H, hubTime, { horizonY: 465, showPath: true });
 
-    // 2. 게임 타이틀: 위쪽 가운데 정렬 단독 배치
-    text('이서의 대모험', W / 2, 50, 34, '#ff4f9a', 'center', '#ffffff', 800);
+    // 2. 고퀄리티 입체 게임 로고: 위쪽 가운데 정렬 단독 배치
+    ctx.save();
+    ctx.font = '700 38px "Jua", "NanumSquareRound", "Malgun Gothic", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    // 드롭 섀도우 레이어
+    ctx.strokeStyle = 'rgba(180, 40, 105, 0.38)';
+    ctx.lineWidth = 10;
+    ctx.strokeText('이서의 대모험', W / 2, 57);
+    // 두꺼운 화이트 외곽선
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 9;
+    ctx.strokeText('이서의 대모험', W / 2, 53);
+    // 핑크-코랄 그라데이션 글씨
+    const titleGrad = ctx.createLinearGradient(0, 32, 0, 72);
+    titleGrad.addColorStop(0, '#ff85c0');
+    titleGrad.addColorStop(0.5, '#ff4f9a');
+    titleGrad.addColorStop(1, '#e64980');
+    ctx.fillStyle = titleGrad;
+    ctx.fillText('이서의 대모험', W / 2, 53);
+    ctx.restore();
+
     if (Art) {
-      Art.sparkle(ctx, 52, 42, 8, '#ffe066', 0.85 + Math.sin(hubTime * 4) * 0.15);
-      Art.sparkle(ctx, W - 52, 42, 8, '#ffe066', 0.85 + Math.cos(hubTime * 4) * 0.15);
+      Art.sparkle(ctx, 48, 42, 9, '#ffe066', 0.85 + Math.sin(hubTime * 4) * 0.15);
+      Art.sparkle(ctx, W - 48, 42, 9, '#ffe066', 0.85 + Math.cos(hubTime * 4) * 0.15);
+      Art.sparkle(ctx, 72, 66, 5, '#ffffff', 0.7 + Math.cos(hubTime * 5) * 0.3);
+      Art.sparkle(ctx, W - 72, 66, 5, '#ffffff', 0.7 + Math.sin(hubTime * 5) * 0.3);
     }
 
-    // 3. 중앙 이서 원형 초상화 + 양옆 알/동물 친구
+    // 3. 중앙 이서 원형 초상화 + 양옆 알/동물 친구 (나비와 절대 안 겹치게!)
     const farmAnimals = farmGame ? farmGame.animals.length : 0;
     const farmEggs = farmGame ? farmGame.eggs : 1;
     if (Art) {
-      Art.drawYiseoPortrait(ctx, W / 2, 162, 60, hubTime);
+      Art.drawYiseoPortrait(ctx, W / 2, 166, 62, hubTime);
       const list = farmGame ? farmGame.animals : [];
       if (list.length > 0) {
-        Art.drawPet(ctx, list[0].speciesId, 56, 184, 0.92, hubTime, 'happy', list[0].accessory);
+        Art.drawPet(ctx, list[0].speciesId, 54, 192, 0.92, hubTime, 'happy', list[0].accessory);
         if (list.length > 1) {
-          Art.drawPet(ctx, list[1].speciesId, W - 56, 184, 0.92, hubTime + 0.7, 'happy', list[1].accessory);
+          Art.drawPet(ctx, list[1].speciesId, W - 54, 192, 0.92, hubTime + 0.7, 'happy', list[1].accessory);
         } else if (farmEggs > 0) {
-          Art.drawEgg(ctx, W - 56, 182 + Math.sin(hubTime * 3) * 3, 0.72, hubTime, 0);
+          Art.drawEgg(ctx, W - 54, 190 + Math.sin(hubTime * 3) * 3, 0.72, hubTime, 0);
         }
       } else if (farmEggs > 0) {
-        Art.drawEgg(ctx, 58, 184 + Math.sin(hubTime * 3) * 3, 0.75, hubTime, 0);
-        Art.drawPet(ctx, 'bunny', W - 58, 186, 0.88, hubTime + 0.5, 'happy');
+        Art.drawEgg(ctx, 56, 190 + Math.sin(hubTime * 3) * 3, 0.75, hubTime, 0);
+        Art.drawPet(ctx, 'bunny', W - 56, 192, 0.88, hubTime + 0.5, 'happy');
       }
     }
 
-    // 4. 이서 사진 바로 아래: 포인트 · 알 개수 · 친구 수 (깔끔한 1카드)
+    // 4. 이서 사진 바로 아래: 3색 파스텔 미니 뱃지 (포인트 · 알 · 친구) + 골드 쿠키 게이지
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.93)';
-    rrect(24, 242, W - 48, 66, 20);
-    ctx.strokeStyle = '#ffbdd6';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
+    // 외곽 부드러운 그림자 + 화이트 유리 카드
+    ctx.fillStyle = 'rgba(55, 75, 120, 0.13)';
+    rrect(22, 250, W - 44, 78, 24);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    rrect(22, 246, W - 44, 78, 24);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke();
 
-    // 3등분: 포인트 | 알 | 친구
-    const colW = (W - 48) / 3;
-    const rowY = 266;
-    text(`⭐ ${hubSave.points} P`, 24 + colW * 0.5, rowY, 15, '#d9480f', 'center', null, 800);
-    text(`🥚 ${farmEggs}개`,         24 + colW * 1.5, rowY, 15, '#d63384', 'center', null, 800);
-    text(`🐾 ${farmAnimals}마리`,    24 + colW * 2.5, rowY, 15, '#099268', 'center', null, 800);
+    // 3개의 둥근 파스텔 알약 뱃지
+    const pills = [
+      { label: `⭐ ${hubSave.points} P`, bg: '#fff3bf', stroke: '#ffd43b', col: '#d9480f' },
+      { label: `🥚 ${farmEggs}개`,        bg: '#fff0f6', stroke: '#ffadd2', col: '#d63384' },
+      { label: `🐾 ${farmAnimals}마리`,   bg: '#e6fcf5', stroke: '#96f2d7', col: '#099268' }
+    ];
+    const pw = 94, pgap = 8, px0 = (W - (pw * 3 + pgap * 2)) / 2;
+    pills.forEach((pl, i) => {
+      const px = px0 + i * (pw + pgap), py = 256;
+      ctx.fillStyle = pl.bg; rrect(px, py, pw, 34, 14);
+      ctx.strokeStyle = pl.stroke; ctx.lineWidth = 1.8; ctx.stroke();
+      text(pl.label, px + pw / 2, py + 17.5, 15, pl.col, 'center', null, 700);
+    });
 
-    // 얇은 간식 당첨 게이지 바
+    // 골드 그라데이션 쿠키 게이지 바
     const spent = hubSave.totalSpentPoints || 0;
     const snackProg = spent % 1000;
-    const barX = 40, barY = 289, barW = W - 80, barH = 10;
-    ctx.fillStyle = '#f1f3f5'; rrect(barX, barY, barW, barH, 5);
-    ctx.fillStyle = '#ffa94d'; rrect(barX, barY, Math.max(8, barW * (snackProg / 1000)), barH, 5);
-    text(`🍪 ${snackProg} / 1000 P`, W / 2, barY + 5, 9, '#5c3d7a', 'center', null, 800);
+    const barX = 36, barY = 300, barW = W - 72, barH = 14;
+    ctx.fillStyle = '#f1f3f5'; rrect(barX, barY, barW, barH, 7);
+    const fillW = Math.max(12, barW * (snackProg / 1000));
+    const gBar = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+    gBar.addColorStop(0, '#ffd43b'); gBar.addColorStop(1, '#ff922b');
+    ctx.fillStyle = gBar; rrect(barX, barY, fillW, barH, 7);
+    text(`🍪 ${snackProg} / 1000 P`, W / 2, barY + 7.5, 10, '#5c3d7a', 'center', null, 700);
     ctx.restore();
 
-    // 5. 배정된 게임 출발 버튼 (군더더기 설명 없이 버튼만 깔끔하게!)
+    // 5. 3D 캔디 게임 출발 버튼
     const mode = hubSave.assignedMode;
     const meta = MODE_META[mode];
     const assignedGame = getGameByMode(mode);
     const curLvl = assignedGame ? assignedGame.level : 1;
 
-    button(34, 338, W - 68, 70, `${meta.icon} ${meta.name} 출발! (Lv.${curLvl})`, () => {
+    button(32, 350, W - 64, 70, `${meta.icon}  ${meta.name} 출발! (Lv.${curLvl})`, () => {
       setMode(mode);
     }, meta.color, '#ffffff');
 
-    // 6. 마법 농장 버튼 (설명 없이 깔끔하게!)
-    button(34, 428, W - 68, 66, '🏡 이서의 마법 농장', () => {
+    // 6. 3D 캔디 마법 농장 버튼
+    button(32, 440, W - 64, 66, '🏡  이서의 마법 농장', () => {
       setMode('farm');
     }, '#40c057', '#ffffff');
 
-    // 7. 버전만 아주 심플하게 (설명 없음)
-    text('v3.0.1', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
+    // 7. 버전만 아주 심플하게
+    text('v3.0.2', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
   }
 
   // 플로팅 포인트, 새 알 배너, 1000P 간식 당첨 팝업 오버레이
