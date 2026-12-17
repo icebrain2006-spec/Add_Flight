@@ -1,7 +1,10 @@
 package com.mathping.game;
 
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -12,16 +15,56 @@ import android.webkit.WebChromeClient;
 import android.webkit.ConsoleMessage;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.util.Log;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 
-// 게임(HTML5)을 전체화면 WebView로 실행하는 래퍼
-// ValueCallback을 raw 타입으로 구현: 제네릭 bridge 메서드가 생기면 d8(34.0.0)이 JDK21 클래스 파일에서 NPE로 실패함
+// 하츄핑 공부 대모험 하이브리드 WebView 래퍼
+// 1) 온라인 & 원격 URL(assets/www/remote_url.txt) 설정 시 -> 최신 웹 버전을 자동 로드 (APK 재설치 불필요!)
+// 2) 오프라인 또는 원격 접속 실패 시 -> 내장된 로컬 assets/www/index.html 로 즉시 자동 폴백
 @SuppressWarnings({"rawtypes", "deprecation"})
 public class MainActivity extends Activity implements ValueCallback {
     private WebView web;
+    private static final String LOCAL_URL = "file:///android_asset/www/index.html";
+    private boolean fellBackToLocal = false;
+
+    private String readRemoteUrl() {
+        try {
+            BufferedReader br = new BufferedReader(new InputStreamReader(getAssets().open("www/remote_url.txt"), "UTF-8"));
+            String line = br.readLine();
+            br.close();
+            if (line != null) {
+                line = line.trim();
+                if (line.startsWith("http://") || line.startsWith("https://")) {
+                    return line;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private boolean isOnline() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            NetworkInfo info = cm.getActiveNetworkInfo();
+            return info != null && info.isConnected();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void fallbackToLocal() {
+        if (!fellBackToLocal && web != null) {
+            fellBackToLocal = true;
+            Log.w("MATHPING_WEB", "Remote load failed -> falling back to local assets");
+            web.loadUrl(LOCAL_URL);
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -35,15 +78,16 @@ public class MainActivity extends Activity implements ValueCallback {
             }
 
             web = new WebView(this);
-            web.setBackgroundColor(Color.rgb(0xf7, 0xc6, 0xe0));
+            web.setBackgroundColor(Color.rgb(0xdf, 0xf4, 0xff));
             WebSettings s = web.getSettings();
             s.setJavaScriptEnabled(true);
-            s.setDomStorageEnabled(true);          // 레벨 저장(localStorage)
+            s.setDomStorageEnabled(true);          // 포인트/레벨/미션 저장(localStorage)
             s.setMediaPlaybackRequiresUserGesture(false);
             s.setAllowFileAccess(true);
             s.setAllowContentAccess(true);
             s.setAllowFileAccessFromFileURLs(true);
             s.setAllowUniversalAccessFromFileURLs(true);
+            s.setCacheMode(WebSettings.LOAD_DEFAULT);
             s.setSupportZoom(false);
             s.setBuiltInZoomControls(false);
 
@@ -59,12 +103,32 @@ public class MainActivity extends Activity implements ValueCallback {
                 @Override
                 public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
                     Log.e("MATHPING_WEB", "Error: " + err.getDescription() + " url: " + req.getUrl());
+                    if (req != null && req.isForMainFrame()) {
+                        fallbackToLocal();
+                    }
+                }
+
+                @Override
+                public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse resp) {
+                    if (req != null && req.isForMainFrame() && resp != null && resp.getStatusCode() >= 400) {
+                        Log.e("MATHPING_WEB", "HTTP " + resp.getStatusCode() + " -> fallback");
+                        fallbackToLocal();
+                    }
                 }
             });
             web.setOverScrollMode(View.OVER_SCROLL_NEVER);
             setContentView(web);
-            Log.d("MATHPING_JAVA", "Loading index.html...");
-            web.loadUrl("file:///android_asset/www/index.html");
+
+            String remoteUrl = readRemoteUrl();
+            if (remoteUrl != null && isOnline()) {
+                Log.d("MATHPING_JAVA", "Loading remote auto-update URL: " + remoteUrl);
+                web.clearCache(true);
+                web.loadUrl(remoteUrl);
+            } else {
+                fellBackToLocal = true;
+                Log.d("MATHPING_JAVA", "Loading local index.html...");
+                web.loadUrl(LOCAL_URL);
+            }
             hideSystemUi();
         } catch (Throwable t) {
             Log.e("MATHPING_CRASH", "Crash in onCreate", t);
@@ -84,14 +148,11 @@ public class MainActivity extends Activity implements ValueCallback {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        Log.d("MATHPING_LIFE", "onWindowFocusChanged: " + hasFocus);
         if (hasFocus) hideSystemUi();
     }
 
     @Override
     protected void onPause() {
-        Log.d("MATHPING_LIFE", "onPause");
-        web.evaluateJavascript("window.__mathping && __mathping.pause()", null);
         web.onPause();
         super.onPause();
     }
@@ -99,18 +160,16 @@ public class MainActivity extends Activity implements ValueCallback {
     @Override
     protected void onResume() {
         super.onResume();
-        Log.d("MATHPING_LIFE", "onResume");
         web.onResume();
         hideSystemUi();
     }
 
     @Override
     public void onBackPressed() {
-        // 뒤로가기: 게임 중이면 일시정지, 아니면 앱 종료
-        web.evaluateJavascript("(window.__mathping && __mathping.back()) ? 1 : 0", this);
+        // 통합 허브 및 모든 미니게임 뒤로가기 지원
+        web.evaluateJavascript("(window.handleAndroidBack && window.handleAndroidBack()) ? 1 : 0", this);
     }
 
-    // back() 결과: "1"이면 게임이 처리함, 아니면 앱 종료
     @Override
     public void onReceiveValue(Object v) {
         if (!"1".equals(v)) finish();

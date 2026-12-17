@@ -1,4 +1,4 @@
-// 한자핑 (어문회 8급·7급 한자 카드 퀴즈 대모험 모듈)
+// 한자핑 (1단계: 숲속 과일·별사탕 받기 액션 게임 + 2단계: 8급·7급 마법 한자 3카드 퀴즈)
 (function (root) {
   'use strict';
 
@@ -7,6 +7,7 @@
     const { makeHanjaProblem, hanjaLevelTarget } = window.HanjaDict;
 
     const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+    const rnd = (a, b) => a + Math.random() * (b - a);
 
     const SAVE = 'hanjaping_v1';
     const save = { level: 1, max: 1, todayDate: common.getTodayStr(), todayFails: 0 };
@@ -28,31 +29,42 @@
       return Math.max(0, 3 - (save.todayFails || 0));
     }
 
-    // 게임 상태 변수
-    let state = 'title'; // 'title', 'play', 'reviewWrong', 'pause', 'levelDown', 'levelClear', 'over'
-    let level = 1;
-    let selLevel = 1;
-    let lives = 2; // 기회 2회
+    // 게임 상태: 'title', 'catch', 'catchClear', 'play'(한자 퀴즈), 'reviewWrong', 'pause', 'levelDown', 'levelClear', 'over'
+    let state = 'title';
+    let level = save.level || 1;
+    let failPrevLevel = level;
+    let nextAssignedMode = null;
+    let lives = 3; // 1단계 액션: 하트 3개, 2단계 한자 퀴즈: 기회 2개
     let time = 0;
     let modalMsg = '';
 
-    // 현재 문제 데이터
+    // 1단계 액션 게임 (숲속 과일·별사탕 잡기) 변수
+    let basketX = W / 2;
+    let basketTargetX = W / 2;
+    const basketY = H - 86;
+    let basketInv = 0;
+    let catchItems = [];
+    let catchSpawnT = 0;
+    let catchCount = 0;
+    let catchTarget = 8;
+    let catchClearT = 0;
+    let catchShake = 0;
+    let dragActive = false;
+
+    // 2단계 한자 카드 퀴즈 변수
     let currentProblem = null;
     let requiredCorrect = 5;
     let currentCorrect = 0;
-
-    // 카드 상호작용 및 애니메이션
-    // 3장의 카드 레이아웃: x: 18, 133, 248, y: 220, w: 94, h: 145
-    const CARD_W = 96;
-    const CARD_H = 150;
-    const CARD_Y = 220;
-    const CARD_XS = [18, 132, 246];
-
-    let cardStates = [{}, {}, {}]; // { shake, clicked, revealed, isWrong }
+    const CARD_W = 98;
+    const CARD_H = 152;
+    const CARD_Y = 224;
+    const CARD_XS = [16, 131, 246];
+    let cardStates = [{}, {}, {}];
     let waitingNext = false;
     let nextTimer = 0;
+    let quizFinishTimer = 0;
 
-    // 오답 복습 일시정지 상태 변수
+    // 오답 복습 일시정지
     let reviewTimer = 0;
     const REVIEW_DURATION = 2.0;
 
@@ -61,20 +73,20 @@
     function spawnParticles(x, y, color, count = 12) {
       for (let i = 0; i < count; i++) {
         const ang = Math.random() * Math.PI * 2;
-        const spd = 40 + Math.random() * 110;
+        const spd = 40 + Math.random() * 115;
         particles.push({
           x, y,
           vx: Math.cos(ang) * spd,
           vy: Math.sin(ang) * spd,
           color,
           size: 4 + Math.random() * 5,
-          life: 0.6 + Math.random() * 0.4,
-          maxLife: 1.0
+          life: 0.55 + Math.random() * 0.4,
+          maxLife: 0.95
         });
       }
     }
 
-    // 새로운 문제 출제
+    // 새로운 한자 문제 출제
     function setupQuestion() {
       currentProblem = makeHanjaProblem(level);
       cardStates = [
@@ -85,57 +97,142 @@
       waitingNext = false;
     }
 
-    // 레벨 시작
+    // 1단계 액션 게임 시작 (레벨 선택 불가, 현재 레벨로 시작)
     function startLevel(lvl) {
       checkDailyReset();
       if (getRemainingDailyFails() <= 0) {
         modalMsg = '오늘의 하트가 모두 소진되었어요!\n내일 다시 충전돼요 💖';
         return;
       }
-      level = Math.max(1, lvl);
-      selLevel = level;
-      lives = 2;
+      level = Math.max(1, lvl || save.level || 1);
+      save.level = level;
+      persist();
+
+      // 1단계: 숲속 과일 잡기 액션 게임 초기화
+      lives = 3;
+      basketX = W / 2;
+      basketTargetX = W / 2;
+      basketInv = 0;
+      catchItems = [];
+      catchSpawnT = 0.4;
+      catchCount = 0;
+      catchTarget = 8 + Math.min(level, 8); // 9~16개 잡기 (약 10~15초의 신나는 액션!)
+      catchClearT = 0;
+      catchShake = 0;
+      particles = [];
+      quizFinishTimer = 0;
+      state = 'catch';
+      sfx('start');
+    }
+
+    // 2단계 한자 카드 퀴즈 진입
+    function startQuizPhase() {
+      lives = 2; // 퀴즈 기회 2회 (2번 틀리면 하트 소진 & 레벨 다운)
       currentCorrect = 0;
       requiredCorrect = hanjaLevelTarget(level);
-      particles = [];
+      quizFinishTimer = 0;
       state = 'play';
       setupQuestion();
       sfx('start');
     }
 
-    // 카드 선택 처리
+    // 1단계 액션 게임 업데이트 (여기서는 포인트 지급 안 함!)
+    function updateCatch(dt) {
+      basketX += (basketTargetX - basketX) * Math.min(1, dt * 16);
+      if (basketInv > 0) basketInv = Math.max(0, basketInv - dt);
+      if (catchShake > 0) catchShake = Math.max(0, catchShake - dt);
+
+      catchSpawnT -= dt;
+      if (catchSpawnT <= 0) {
+        const isStorm = Math.random() < Math.min(0.28, 0.16 + level * 0.005);
+        const goodTypes = ['berry', 'peach', 'candy'];
+        const type = isStorm ? 'storm' : goodTypes[Math.floor(Math.random() * goodTypes.length)];
+        catchItems.push({
+          type,
+          isBad: isStorm,
+          x: rnd(34, W - 34),
+          y: -24,
+          vy: rnd(135, 195) + Math.min(level, 25) * 2.2,
+          r: isStorm ? 18 : 16,
+          t: rnd(0, 5)
+        });
+        catchSpawnT = Math.max(0.38, 0.72 - Math.min(level, 25) * 0.01);
+      }
+
+      for (let i = catchItems.length - 1; i >= 0; i--) {
+        const it = catchItems[i];
+        it.t += dt;
+        it.y += it.vy * dt;
+
+        // 바구니 충돌 체크
+        const dx = Math.abs(it.x - basketX);
+        const dy = Math.abs(it.y - (basketY - 8));
+        if (dx < 36 && dy < 28) {
+          if (it.isBad) {
+            if (basketInv <= 0) {
+              sfx('hit');
+              lives--;
+              basketInv = 1.4;
+              catchShake = 0.25;
+              spawnParticles(it.x, it.y, '#7950f2', 14);
+              if (lives <= 0) {
+                save.todayFails = (save.todayFails || 0) + 1;
+                persist();
+                catchShake = 0;
+                sfx('over');
+                state = getRemainingDailyFails() <= 0 ? 'over' : 'catchOver';
+                return;
+              }
+            }
+          } else {
+            // 과일/별사탕 캐치 성공! (게임 자체에서는 포인트 0!)
+            sfx('correct');
+            catchCount++;
+            spawnParticles(it.x, it.y, it.type === 'candy' ? '#ffd43b' : '#ff85c0', 12);
+            if (catchCount >= catchTarget) {
+              sfx('win');
+              catchItems = [];
+              catchClearT = 1.6;
+              state = 'catchClear';
+              return;
+            }
+          }
+          catchItems.splice(i, 1);
+          continue;
+        }
+
+        if (it.y > H + 30) {
+          catchItems.splice(i, 1);
+        }
+      }
+    }
+
+    // 2단계 한자 카드 선택 처리
     function selectCard(index) {
       if (waitingNext || state !== 'play' || !currentProblem) return;
       const card = currentProblem.cards[index];
       const cState = cardStates[index];
-      if (cState.clicked) return;
+      if (!card || !cState || cState.clicked) return;
 
       cState.clicked = true;
 
       if (card.isCorrect) {
-        // 정답!
+        // 정답! 오직 한자 문제 정답일 때만 포인트 지급!
         sfx('correct');
         cState.revealed = true;
         const cx = CARD_XS[index] + CARD_W / 2;
         const cy = CARD_Y + CARD_H / 2;
-        spawnParticles(cx, cy, '#ffd700', 16);
-        spawnParticles(cx, cy, '#ff4f9a', 16);
+        spawnParticles(cx, cy, '#ffd700', 18);
+        spawnParticles(cx, cy, '#ff4f9a', 14);
+        if (common.addPoints) common.addPoints(10, cx, cy - 30);
 
         currentCorrect++;
         waitingNext = true;
-        nextTimer = 0.7; // 0.7초간 정답 감상 후 다음 문제
 
         if (currentCorrect >= requiredCorrect) {
-          // 레벨 클리어
-          setTimeout(() => {
-            sfx('win');
-            if (level >= save.max) {
-              save.max = level + 1;
-            }
-            save.level = level + 1;
-            persist();
-            state = 'levelClear';
-          }, 600);
+          quizFinishTimer = 0.65;
+        } else {
+          nextTimer = 0.75;
         }
       } else {
         // 오답!
@@ -145,13 +242,14 @@
         lives--;
 
         if (lives <= 0) {
-          // 기회 소진 ➔ 정답 카드 공개 후 오답 복습 상태로 전이
+          // 2번 틀려서 하트 소진 ➔ 정답 공개 복습 후 레벨 다운!
           cardStates.forEach((cs, i) => {
-            if (currentProblem.cards[i].isCorrect) {
-              cs.revealed = true;
-            }
+            if (currentProblem.cards[i].isCorrect) cs.revealed = true;
           });
           save.todayFails = (save.todayFails || 0) + 1;
+          failPrevLevel = level;
+          level = Math.max(1, level - 1);
+          save.level = level;
           persist();
           reviewTimer = REVIEW_DURATION;
           state = 'reviewWrong';
@@ -159,91 +257,69 @@
       }
     }
 
-    // 귀여운 서당 훈장님 하츄핑 마스코트 그리기
-    function drawScholarPing(cx, cy, t, isHappy) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      const floatY = Math.sin(t * 3.5) * 5;
-      ctx.translate(0, floatY);
+    // 동화 속 숲속 배경 그리기
+    function drawForestBg() {
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, '#d0ebff');
+      grad.addColorStop(0.55, '#fff5f7');
+      grad.addColorStop(1, '#d3f9d8');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
 
-      // 반짝이는 날개
-      const wingFlap = Math.sin(t * 16) * 0.18;
-      ctx.fillStyle = 'rgba(255, 230, 245, 0.85)';
-      ellipse(-24, 0, 16, 8, -0.5 + wingFlap);
-      ellipse(24, 0, 16, 8, 0.5 - wingFlap);
+      if (common.art) {
+        common.art.drawRainbow(ctx, W / 2, 230, 195, 0.24);
+        common.art.drawCloud(ctx, ((time * 11) % (W + 80)) - 40, 96, 0.9, 0.8);
+        common.art.drawCloud(ctx, ((time * 8 + 180) % (W + 80)) - 40, 148, 0.72, 0.75);
+      }
 
-      // 분홍빛 서당 한복 드레스
-      ctx.fillStyle = '#ff8fc8';
+      // 하단 숲속 잔디 언덕
+      ctx.fillStyle = '#96f2d7';
       ctx.beginPath();
-      ctx.moveTo(-10, 8);
-      ctx.lineTo(10, 8);
-      ctx.lineTo(15, 32);
-      ctx.quadraticCurveTo(0, 36, -15, 32);
+      ctx.ellipse(W / 2, H + 35, 250, 115, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (common.art) {
+        common.art.drawFlower(ctx, 36, H - 30, 6.5, '#ff9ec4', '#ffe066');
+        common.art.drawFlower(ctx, 322, H - 36, 6.5, '#b197fc', '#ffe066');
+        common.art.drawFlower(ctx, 180, H - 16, 5.5, '#ffe066', '#ff8787');
+      }
+    }
+
+    // 바구니를 든 귀여운 동물 친구 그리기 (1단계 액션용)
+    function drawBasketCharacter(x, y) {
+      if (basketInv > 0 && Math.floor(time * 16) % 2 === 0) return;
+      ctx.save();
+      ctx.translate(x, y);
+
+      // 뒤에 서 있는 동물 친구
+      if (common.art && common.getPetProgress) {
+        const pet = common.getPetProgress().current;
+        common.art.drawPet(ctx, pet.id, 0, -18, 0.95, time, 'happy');
+      }
+
+      // 핑크 리본 바구니
+      ctx.fillStyle = '#f59f00';
+      ctx.beginPath();
+      ctx.moveTo(-30, -4);
+      ctx.lineTo(30, -4);
+      ctx.lineTo(22, 20);
+      ctx.lineTo(-22, 20);
       ctx.closePath();
       ctx.fill();
 
-      // 한복 옷고름 / 하트
-      ctx.fillStyle = '#ffffff';
-      heart(0, 18, 8);
-
-      // 풍성한 양갈래 머리
-      ctx.fillStyle = '#ff5fa8';
-      heart(-15, -16, 15);
-      heart(15, -16, 15);
-
-      // 얼굴
-      ctx.fillStyle = '#ffe9f0';
-      circle(0, -3, 17);
-
-      // 앞머리
-      ctx.fillStyle = '#ff5fa8';
-      ctx.beginPath();
-      ctx.arc(0, -4, 18, Math.PI * 1.02, Math.PI * 1.98);
-      ctx.quadraticCurveTo(0, -10, -17, -6);
-      ctx.fill();
-
-      // 귀여운 유생 모자 (복건) 장식
-      ctx.fillStyle = '#4a2350';
-      rrect(-12, -26, 24, 8, 3);
-      ctx.fillStyle = '#ffd34d';
-      heart(0, -28, 6);
-
-      // 눈
-      ctx.fillStyle = '#4a2350';
-      if (isHappy) {
-        // 방긋 웃는 눈 (^^)
-        ctx.strokeStyle = '#4a2350';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(-6, -1, 4, Math.PI * 1.1, Math.PI * 1.9);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(6, -1, 4, Math.PI * 1.1, Math.PI * 1.9);
-        ctx.stroke();
-      } else {
-        ellipse(-6, -1, 3.8, 5.5);
-        ellipse(6, -1, 3.8, 5.5);
-        ctx.fillStyle = '#ffffff';
-        circle(-4.8, -3, 1.8);
-        circle(7.2, -3, 1.8);
-      }
-
-      // 볼터치
-      ctx.fillStyle = 'rgba(255, 110, 160, 0.6)';
-      ellipse(-11, 5, 3.5, 2);
-      ellipse(11, 5, 3.5, 2);
-
-      // 입
-      ctx.strokeStyle = '#c2306a';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(0, 5, 2.5, 0.15 * Math.PI, 0.85 * Math.PI);
+      // 바구니 무늬 & 테두리
+      ctx.strokeStyle = '#d9480f';
+      ctx.lineWidth = 2;
       ctx.stroke();
+      ctx.fillStyle = '#ff6fa8';
+      rrect(-33, -9, 66, 9, 4.5);
+      ctx.fillStyle = '#fff0f6';
+      heart(0, 7, 6);
 
       ctx.restore();
     }
 
-    // 3장의 한자 카드 그리기
+    // 3장의 마법 한자 카드 그리기
     function drawCards() {
       if (!currentProblem) return;
 
@@ -251,72 +327,57 @@
         const card = currentProblem.cards[i];
         const cState = cardStates[i];
         const x = CARD_XS[i];
-        const y = CARD_Y;
+        const floatY = Math.sin(time * 3 + i * 1.1) * 4;
+        const y = CARD_Y + floatY;
 
         ctx.save();
         let shakeX = 0;
-        if (cState.shake > 0) {
-          shakeX = Math.sin(cState.shake * 40) * 6;
-        }
+        if (cState.shake > 0) shakeX = Math.sin(cState.shake * 42) * 6;
         ctx.translate(x + CARD_W / 2 + shakeX, y + CARD_H / 2);
 
-        // 카드 그림자
-        ctx.fillStyle = 'rgba(0,0,0,0.12)';
-        rrect(-CARD_W / 2 + 3, -CARD_H / 2 + 5, CARD_W, CARD_H, 14);
+        // 그림자
+        ctx.fillStyle = 'rgba(74, 35, 80, 0.14)';
+        rrect(-CARD_W / 2 + 2, -CARD_H / 2 + 6, CARD_W, CARD_H, 16);
 
-        // 카드 배경 (정답/오답 상태에 따른 색상)
-        if (cState.revealed) {
-          ctx.fillStyle = '#fff9db'; // 정답: 황금빛 환한 카드
-        } else if (cState.isWrong) {
-          ctx.fillStyle = '#ffe3e3'; // 오답: 붉은 카드
-        } else {
-          ctx.fillStyle = '#ffffff'; // 기본: 순백 카드
-        }
-        rrect(-CARD_W / 2, -CARD_H / 2, CARD_W, CARD_H, 14);
+        // 카드 배경
+        if (cState.revealed) ctx.fillStyle = '#fff9db';
+        else if (cState.isWrong) ctx.fillStyle = '#ffe3e3';
+        else ctx.fillStyle = '#ffffff';
+        rrect(-CARD_W / 2, -CARD_H / 2, CARD_W, CARD_H, 16);
 
-        // 카드 테두리
-        if (cState.revealed) {
-          ctx.strokeStyle = '#f59f00';
-          ctx.lineWidth = 4;
-        } else if (cState.isWrong) {
-          ctx.strokeStyle = '#fa5252';
-          ctx.lineWidth = 3;
-        } else {
-          ctx.strokeStyle = '#e9ecef';
-          ctx.lineWidth = 2.5;
-        }
+        // 테두리
+        ctx.strokeStyle = cState.revealed ? '#f59f00' : (cState.isWrong ? '#fa5252' : '#96f2d7');
+        ctx.lineWidth = cState.revealed ? 4 : 3;
         ctx.stroke();
 
-        // 카드 내부 상단 전통 문양 장식 라인
-        ctx.fillStyle = cState.revealed ? '#fcc419' : '#ffd0e3';
-        rrect(-CARD_W / 2 + 8, -CARD_H / 2 + 8, CARD_W - 16, 4, 2);
+        // 상단 리본 바
+        ctx.fillStyle = cState.revealed ? '#fcc419' : '#63e6be';
+        rrect(-CARD_W / 2 + 10, -CARD_H / 2 + 9, CARD_W - 20, 5, 2.5);
 
-        // 한자 글씨 (큼직하게)
-        const hanjaColor = cState.revealed ? '#d9480f' : (cState.isWrong ? '#c92a2a' : '#212529');
-        ctx.font = '800 44px "NanumSquareRound", "Jua", "Noto Serif CJK KR", "Batang", serif';
+        // 큼직한 한자 글씨
+        const hanjaColor = cState.revealed ? '#d9480f' : (cState.isWrong ? '#c92a2a' : '#2b2d42');
+        ctx.font = '800 46px "NanumSquareRound", "Jua", "Batang", serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = hanjaColor;
         ctx.fillText(card.hanja, 0, -10);
 
-        // 정답 공개 시 훈음 표기, 미공개 시 별 장식
         if (cState.revealed) {
-          text(`${card.hun} ${card.eum}`, 0, 38, 14, '#e8590c', 'center', null, 700);
+          text(`${card.hun} ${card.eum}`, 0, 40, 14, '#e8590c', 'center', null, 800);
           ctx.fillStyle = '#ffd43b';
-          star(0, 56, 6, 3);
+          star(0, 58, 7, 3.5);
         } else if (cState.isWrong) {
-          text('✕', 0, 38, 22, '#e03131', 'center', null, 800);
+          text('✕', 0, 40, 22, '#e03131', 'center', null, 800);
         } else {
-          // 신비로운 물음표 / 하트 표시
-          ctx.fillStyle = '#f783ac';
-          heart(0, 42, 6);
+          ctx.fillStyle = '#ff85c0';
+          heart(0, 44, 6.5);
         }
 
         ctx.restore();
       }
     }
 
-    // 메인 렌더 함수
+    // 메인 렌더 루프
     function render(dt) {
       time += dt;
 
@@ -329,172 +390,218 @@
         if (p.life <= 0) particles.splice(i, 1);
       }
 
-      // 카드 셰이크 타이머 업데이트
       cardStates.forEach(cs => {
         if (cs.shake > 0) cs.shake = Math.max(0, cs.shake - dt);
       });
 
-      // 정답 후 다음 문제 대기 타이머
-      if (waitingNext && state === 'play') {
-        nextTimer -= dt;
-        if (nextTimer <= 0) {
-          setupQuestion();
+      // 상태별 업데이트
+      if (state === 'catch') {
+        updateCatch(dt);
+      } else if (state === 'catchClear') {
+        catchClearT -= dt;
+        if (catchClearT <= 0) startQuizPhase();
+      } else if (state === 'play') {
+        if (quizFinishTimer > 0) {
+          quizFinishTimer -= dt;
+          if (quizFinishTimer <= 0) {
+            sfx('win');
+            if (level >= save.max) save.max = level + 1;
+            save.level = level + 1;
+            level = save.level;
+            persist();
+            nextAssignedMode = common.onModeCleared ? common.onModeCleared('hanja') : 'math';
+            state = 'levelClear';
+          }
+        } else if (waitingNext) {
+          nextTimer -= dt;
+          if (nextTimer <= 0) setupQuestion();
         }
-      }
-
-      // 오답 복습 일시정지 타이머
-      if (state === 'reviewWrong') {
+      } else if (state === 'reviewWrong') {
         reviewTimer -= dt;
         if (reviewTimer <= 0) {
           sfx('over');
-          if (getRemainingDailyFails() <= 0) {
-            state = 'over';
-          } else {
-            state = 'levelDown';
-          }
+          state = getRemainingDailyFails() <= 0 ? 'over' : 'levelDown';
         }
       }
 
-      // 전통 한지 느낌의 부드러운 배경 렌더링
-      const grad = ctx.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, '#fbf8f3');
-      grad.addColorStop(0.5, '#fffaf5');
-      grad.addColorStop(1, '#f8f0fc');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, H);
-
-      // 파스텔 한지 문양 배경 꽃잎
-      for (let i = 0; i < 5; i++) {
-        const a = time * 1.2 + i * 1.3;
-        const x = (i * 75 + Math.sin(a) * 15 + 20) % W;
-        const y = (i * 125 + time * 20) % H;
-        ctx.fillStyle = 'rgba(255, 180, 205, 0.3)';
-        circle(x, y, 4);
+      // 배경 그리기
+      ctx.save();
+      if (state === 'catch' && catchShake > 0) {
+        ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
       }
+      drawForestBg();
 
-      // 플레이 화면 HUD 및 게임 요소
-      if (state === 'play' || state === 'reviewWrong' || state === 'pause') {
-        // 상단 바
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-        ctx.fillRect(0, 0, W, 75);
-
-        // 홈 버튼
-        button(10, 8, 50, 32, '🏠', () => returnToHub(), '#fff', '#e56aa0');
-
-        // 레벨 & 급수 표시
-        const gradeText = currentProblem ? currentProblem.grade : (level <= 20 ? '8급' : '7급');
-        text(`Lv.${level}`, 68, 28, 16, '#9c36b5', 'left', null, 700);
-        ctx.fillStyle = '#e599f7';
-        rrect(112, 17, 36, 18, 6);
-        text(gradeText, 130, 26, 11, '#ffffff', 'center', null, 700);
-
-        // 진행률 게이지 바
-        const barW = 85;
-        const barH = 10;
-        const barX = 158;
-        const barY = 19;
-        ctx.fillStyle = '#f3d9fa';
-        rrect(barX, barY, barW, barH, 5);
-        ctx.fillStyle = '#ae3ec9';
-        rrect(barX, barY, barW * (currentCorrect / requiredCorrect), barH, 5);
-        text(`${currentCorrect}/${requiredCorrect}`, barX + barW + 16, 26, 11, '#888', 'left', null, 600);
-
-        // 하트 (남은 기회 2회)
-        for (let i = 0; i < 2; i++) {
-          ctx.fillStyle = i < lives ? '#ff3366' : '#ddc0cb';
-          heart(W - 45 + i * 22, 24, 8);
+      // 1단계: 과일 잡기 액션 게임 화면
+      if (state === 'catch' || state === 'catchClear' || state === 'catchOver') {
+        for (const it of catchItems) {
+          if (common.art) common.art.drawCatchItem(ctx, it.type, it.x, it.y, it.r, it.t);
         }
+        drawBasketCharacter(basketX, basketY);
 
-        // 메인 퀘스트 문제 프롬프트 패널
-        if (currentProblem) {
-          panel(88, 110, 320);
-          text('알맞은 한자 카드를 골라보세요!', W / 2, 112, 13, '#862e9c', 'center', null, 600);
-
-          // 커다란 목표 뜻과 소리 (예: 「 물 수 」)
-          ctx.fillStyle = '#fff0f6';
-          rrect(45, 130, W - 90, 52, 12);
-          ctx.strokeStyle = '#f783ac';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-
-          text(`「 ${currentProblem.promptMeaning} 」`, W / 2, 156, 26, '#d6336c', 'center', null, 800);
-        }
-
-        // 3개의 한자 카드 렌더링
-        drawCards();
-
-        // 파티클 그리기
         for (const p of particles) {
           ctx.fillStyle = p.color;
           ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
           circle(p.x, p.y, p.size);
         }
-        ctx.globalAlpha = 1.0;
+        ctx.globalAlpha = 1;
 
-        // 하단 마스코트 하츄핑
-        const isHappy = waitingNext;
-        drawScholarPing(W / 2, 460, time, isHappy);
+        // 상단 HUD
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.fillRect(0, 0, W, 62);
+        button(10, 10, 46, 36, '🏠', returnToHub, '#fff', '#20c997');
+        text(`Lv.${level} 과일 받기!`, 66, 22, 14, '#099268', 'left', null, 800);
 
-        // 하단 가이드 문구
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-        rrect(30, H - 42, W - 60, 30, 15);
-        text('정답 한자를 터치하세요 ✨', W / 2, H - 27, 12, '#862e9c', 'center', null, 600);
+        // 목표 게이지
+        ctx.fillStyle = '#e6fcf5';
+        rrect(66, 36, 155, 12, 6);
+        ctx.fillStyle = '#20c997';
+        rrect(66, 36, Math.max(8, 155 * (catchCount / catchTarget)), 12, 6);
+        text(`${catchCount}/${catchTarget}`, 230, 42, 12, '#087f5b', 'left', null, 700);
+
+        for (let i = 0; i < 3; i++) {
+          ctx.fillStyle = i < lives ? '#ff3366' : '#dee2e6';
+          heart(W - 66 + i * 22, 26, 7.5);
+        }
+
+        // 하단 안내
+        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        rrect(36, H - 36, W - 72, 26, 13);
+        text('바구니를 좌우로 움직여 과일을 받아요! (먹구름 피해요!)', W / 2, H - 23, 11, '#087f5b', 'center', null, 700);
+
+        if (state === 'catchClear') {
+          ctx.fillStyle = 'rgba(255,255,255,0.82)';
+          rrect(24, H / 2 - 65, W - 48, 125, 22);
+          text('🍓 과일 모으기 성공! 🎉', W / 2, H / 2 - 20, 24, '#099268', 'center', '#fff', 800);
+          text('이제 마법의 한자 카드를 맞혀요!', W / 2, H / 2 + 20, 15, '#7048e8', 'center', null, 700);
+        }
+
+        if (state === 'catchOver') {
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.fillRect(0, 0, W, H);
+          panel(180, 260);
+          text('⚡ 먹구름에 부딪혔어요!', W / 2, 232, 22, '#e64980', 'center', null, 800);
+          text(`남은 도전 기회: ${getRemainingDailyFails()}/3회`, W / 2, 272, 14, '#7048e8', 'center', null, 700);
+          button(55, 315, 250, 56, `Lv.${level} 다시 시작하기 ▶`, () => startLevel(level), '#20c997', '#ffffff');
+          button(90, 382, 180, 42, '🏠 메인 마을로', () => { state = 'title'; returnToHub(); }, '#fff', '#099268');
+        }
+      }
+      ctx.restore();
+
+      // 2단계: 한자 카드 퀴즈 화면
+      if (state === 'play' || state === 'reviewWrong') {
+        // 상단 바
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.fillRect(0, 0, W, 72);
+
+        button(10, 10, 46, 36, '🏠', returnToHub, '#fff', '#099268');
+        const gradeText = currentProblem ? currentProblem.grade : (level <= 20 ? '8급' : '7급');
+        text(`Lv.${level}`, 66, 28, 16, '#099268', 'left', null, 800);
+        ctx.fillStyle = '#20c997';
+        rrect(110, 18, 36, 20, 8);
+        text(gradeText, 128, 28, 11, '#ffffff', 'center', null, 800);
+
+        const barW = 86, barX = 154, barY = 22;
+        ctx.fillStyle = '#e6fcf5';
+        rrect(barX, barY, barW, 11, 5.5);
+        ctx.fillStyle = '#20c997';
+        rrect(barX, barY, Math.max(6, barW * (currentCorrect / requiredCorrect)), 11, 5.5);
+        text(`${currentCorrect}/${requiredCorrect}`, barX + barW + 14, 28, 11, '#495057', 'left', null, 700);
+
+        for (let i = 0; i < 2; i++) {
+          ctx.fillStyle = i < lives ? '#ff3366' : '#dee2e6';
+          heart(W - 44 + i * 22, 26, 8);
+        }
+
+        // 마법 두루마리 문제 카드
+        if (currentProblem) {
+          panel(84, 118, 326);
+          text('알맞은 한자 카드를 터치해요! (+10 P ⭐)', W / 2, 108, 13, '#099268', 'center', null, 700);
+
+          ctx.fillStyle = '#fff0f6';
+          rrect(44, 128, W - 88, 56, 14);
+          ctx.strokeStyle = '#ff85c0';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          text(`「 ${currentProblem.promptMeaning} 」`, W / 2, 156, 27, '#d6336c', 'center', null, 800);
+        }
+
+        // 3장의 마법 한자 카드
+        drawCards();
+
+        // 파티클
+        for (const p of particles) {
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          circle(p.x, p.y, p.size);
+        }
+        ctx.globalAlpha = 1;
+
+        // 하단 응원 동물 친구들
+        if (common.art && common.getPetProgress) {
+          const pet = common.getPetProgress().current;
+          common.art.drawPet(ctx, pet.id, W / 2, 470, 1.15, time, waitingNext ? 'happy' : 'normal');
+          common.art.drawPet(ctx, 'bunny', 76, 488, 0.8, time + 0.5, waitingNext ? 'happy' : 'normal');
+          common.art.drawPet(ctx, 'chick', 284, 488, 0.8, time + 1.2, waitingNext ? 'happy' : 'normal');
+        }
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        rrect(30, H - 40, W - 60, 28, 14);
+        text('정답 카드를 고르면 ⭐ +10 포인트가 쌓여요!', W / 2, H - 26, 12, '#087f5b', 'center', null, 700);
       }
 
-      // 오답 복습 안내 오버레이
+      // 오답 복습 오버레이
       if (state === 'reviewWrong' && currentProblem) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
         ctx.fillRect(0, 0, W, H);
 
-        panel(190, 240);
-        text('💡 아쉬워요! 다시 기억해요', W / 2, 230, 20, '#e64980', 'center', '#fff', 800);
+        panel(188, 248);
+        text('💡 아쉬워요! 다시 기억해요', W / 2, 228, 20, '#e64980', 'center', '#fff', 800);
 
         ctx.fillStyle = '#fff4e6';
-        rrect(45, 255, 270, 75, 12);
+        rrect(45, 252, 270, 78, 14);
         ctx.strokeStyle = '#ffa94d';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.5;
         ctx.stroke();
 
-        text(`뜻: ${currentProblem.promptMeaning}`, W / 2, 280, 16, '#d9480f', 'center', null, 700);
-        text(`정답 ➔ [ ${currentProblem.target.hanja} ]`, W / 2, 312, 24, '#ff1493', 'center', null, 800);
+        text(`뜻과 소리: ${currentProblem.promptMeaning}`, W / 2, 278, 16, '#d9480f', 'center', null, 700);
+        text(`정답 한자 ➔ [ ${currentProblem.target.hanja} ]`, W / 2, 312, 24, '#d6336c', 'center', null, 800);
 
         const progress = Math.max(0, reviewTimer / REVIEW_DURATION);
         ctx.fillStyle = '#ffc078';
-        rrect(60, 345, 240 * progress, 8, 4);
+        rrect(60, 344, 240 * progress, 8, 4);
 
-        text('하트를 모두 잃었어요! 😢', W / 2, 380, 15, '#c92a2a', 'center', null, 700);
-        text('잠시 후 이전 레벨로 이동해요', W / 2, 404, 13, '#868e96', 'center');
+        text('하트를 모두 잃어 레벨이 1단계 내려가요 😢', W / 2, 382, 13.5, '#c92a2a', 'center', null, 700);
+        text('잠시 후 게임부터 다시 도전해요!', W / 2, 408, 12.5, '#868e96', 'center');
       }
 
-      // 타이틀 화면
+      // 타이틀 화면 (레벨 선택 불가, 현재 레벨 고정!)
       if (state === 'title') {
-        ctx.fillStyle = 'rgba(255, 248, 252, 0.95)';
-        ctx.fillRect(0, 0, W, H);
+        button(14, 14, 68, 36, '🏠 홈', returnToHub, '#9d7ad2', '#ffffff');
+        const pts = common.getPoints ? common.getPoints() : 0;
+        ctx.fillStyle = '#fff3bf';
+        rrect(W - 110, 16, 96, 32, 12);
+        text(`⭐ ${pts} P`, W - 62, 32, 14, '#d9480f', 'center', null, 800);
 
-        button(16, 16, 60, 36, '🏠 홈', () => returnToHub(), '#fff', '#e56aa0');
+        if (common.art && common.getPetProgress) {
+          const pet = common.getPetProgress().current;
+          common.art.drawPet(ctx, pet.id, W / 2, 142, 1.35, time, 'happy');
+          common.art.drawPet(ctx, 'bunny', 76, 168, 0.85, time + 0.5, 'normal');
+          common.art.drawPet(ctx, 'bear', 284, 168, 0.85, time + 1.0, 'normal');
+        }
 
-        drawScholarPing(W / 2, 130, time, true);
-        text('📜 한자핑 카드 퀴즈', W / 2, 205, 30, '#862e9c', 'center', '#fff', 800);
-        text('8급부터 7급까지 기초 한자 정복!', W / 2, 238, 14, '#6741d9', 'center');
+        text('📜 한자핑 숲속 모험', W / 2, 218, 29, '#099268', 'center', '#fff', 800);
+        text('과일을 잡고 마법 한자 카드를 맞혀요!', W / 2, 250, 14, '#087f5b', 'center', null, 700);
 
-        panel(270, 165);
-        const selGrade = selLevel <= 20 ? '8급 기초' : '7급 심화';
-        text(`도전 레벨: Lv.${selLevel} (${selGrade})`, W / 2, 310, 20, '#4a2350', 'center', null, 700);
-
-        button(65, 340, 60, 48, '◀', () => {
-          if (selLevel > 1) selLevel--;
-        }, '#fff', '#ae3ec9');
-
-        button(235, 340, 60, 48, '▶', () => {
-          if (selLevel < save.max) selLevel++;
-        }, '#fff', '#ae3ec9');
-
-        text(`최고 오픈: Lv.${save.max}`, W / 2, 372, 13, '#999', 'center');
-
-        button(60, 460, 240, 60, '한자 퀴즈 시작! 🎴', () => startLevel(selLevel), '#ffe066', '#862e9c');
-
+        const gradeLabel = level <= 20 ? '8급 기초' : '7급 심화';
+        panel(274, 148);
+        text(`현재 도전 단계: Lv.${level} (${gradeLabel})`, W / 2, 312, 19, '#087f5b', 'center', null, 800);
+        text('1단계: 숲속 과일 받기 게임 🍓', W / 2, 344, 13.5, '#495057', 'center', null, 700);
+        text('2단계: 한자 카드 정답 시 ⭐ +10 포인트!', W / 2, 370, 13.5, '#d9480f', 'center', null, 700);
         const rem = getRemainingDailyFails();
-        text(`오늘 남은 도전 기회: ${rem}/3회`, W / 2, 545, 14, rem > 0 ? '#ae3ec9' : '#c92a2a', 'center');
+        text(`오늘 남은 도전 기회: ${rem}/3회`, W / 2, 398, 13, rem > 0 ? '#099268' : '#c92a2a', 'center', null, 700);
+
+        button(48, 446, 264, 68, `▶ Lv.${level} 모험 출발! 🍓`, () => startLevel(level), '#20c997', '#ffffff', '클리어하면 다음 랜덤 게임으로 넘어가요!');
       }
 
       // 레벨 클리어 화면
@@ -502,43 +609,53 @@
         ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
         ctx.fillRect(0, 0, W, H);
 
-        drawScholarPing(W / 2, 130, time, true);
-        panel(190, 270);
-        text('한자 퀴즈 성공! 🎉', W / 2, 245, 28, '#862e9c', 'center', '#fff', 800);
-        text('오늘 배운 한자를 완벽하게 맞혔어요!', W / 2, 285, 14, '#5c7cfa', 'center');
+        if (common.art && common.getPetProgress) {
+          common.art.drawPet(ctx, common.getPetProgress().current.id, W / 2, 125, 1.25, time, 'happy');
+          common.art.drawPet(ctx, 'fox', 76, 148, 0.85, time + 0.4, 'happy');
+          common.art.drawPet(ctx, 'chick', 284, 148, 0.85, time + 0.9, 'happy');
+        }
+        panel(185, 315);
+        text('미션 클리어! 🎉', W / 2, 236, 30, '#099268', 'center', '#fff', 800);
+        text('한자 보물 상자를 모두 열었어요 💖', W / 2, 276, 15, '#5c7cfa', 'center', null, 700);
 
-        button(60, 335, 240, 60, `다음 레벨 Lv.${level + 1} ▶`, () => {
-          startLevel(level + 1);
-        }, '#ffe066', '#862e9c');
+        const nextMeta = common.getModeMeta && nextAssignedMode ? common.getModeMeta(nextAssignedMode) : { icon: '🎲', name: '다음 게임' };
+        text(`다음 랜덤 미션: ${nextMeta.icon} ${nextMeta.name}`, W / 2, 312, 15, '#d9480f', 'center', null, 800);
 
-        button(90, 410, 180, 44, '🏠 모드 선택', () => {
+        button(46, 344, 268, 66, `🎲 ${nextMeta.name} 도전하기 ▶`, () => {
+          state = 'title';
+          if (common.goToAssignedMission) common.goToAssignedMission();
+          else returnToHub();
+        }, '#20c997', '#ffffff');
+
+        button(80, 426, 200, 48, '🏠 메인 마을로', () => {
+          state = 'title';
           returnToHub();
-        }, '#fff', '#9c36b5');
+        }, '#fff', '#099268');
       }
 
-      // 레벨 다운 화면
+      // 레벨 다운 화면 (틀려서 1단계 내려간 후 게임부터 재도전!)
       if (state === 'levelDown') {
         ctx.fillStyle = 'rgba(255, 240, 245, 0.95)';
         ctx.fillRect(0, 0, W, H);
 
-        panel(160, 280);
-        text('💔 하트 소진!', W / 2, 220, 30, '#ff3366', 'center', '#fff', 800);
-        text('2번 틀려서 1레벨 내려가요', W / 2, 260, 16, '#666', 'center');
+        panel(160, 290);
+        text('💔 하트 소진!', W / 2, 215, 30, '#ff3366', 'center', '#fff', 800);
+        text(`레벨 다운: Lv.${failPrevLevel} ➔ Lv.${level}`, W / 2, 258, 17, '#d6336c', 'center', null, 800);
 
-        const newLvl = Math.max(1, level - 1);
         const rem = getRemainingDailyFails();
-        text(`오늘 남은 기회: ${rem}/3회`, W / 2, 295, 14, '#ae3ec9', 'center');
+        text(`오늘 남은 기회: ${rem}/3회`, W / 2, 294, 14, '#099268', 'center', null, 700);
 
-        button(60, 345, 240, 56, `Lv.${newLvl} 에서 재도전`, () => {
-          startLevel(newLvl);
-        }, '#ffd166', '#862e9c');
+        button(52, 336, 256, 58, `Lv.${level} 다시 게임하기 ▶`, () => {
+          startLevel(level);
+        }, '#20c997', '#ffffff');
 
-        button(90, 415, 180, 44, '🏠 모드 선택', () => {
+        button(90, 408, 180, 44, '🏠 메인 마을로', () => {
+          state = 'title';
           returnToHub();
-        }, '#fff', '#9c36b5');
+        }, '#fff', '#099268');
       }
 
-      // 오늘 도전 종료
+      // 일일 3회 제한 종료
       if (state === 'over') {
         ctx.fillStyle = 'rgba(255, 235, 240, 0.98)';
         ctx.fillRect(0, 0, W, H);
@@ -546,33 +663,35 @@
         panel(150, 280);
         text('오늘의 도전 끝! 😴', W / 2, 210, 28, '#ff3366', 'center', '#fff', 800);
         text('하루 3번의 기회를 모두 썼어요', W / 2, 255, 16, '#666', 'center');
-        text('내일 3개의 하트가 다시 채워져요 💖', W / 2, 290, 14, '#ae3ec9', 'center');
+        text('내일 3개의 하트가 다시 채워져요 💖', W / 2, 290, 14, '#099268', 'center');
 
-        button(60, 350, 240, 56, '🏠 메인 허브로', () => {
+        button(60, 350, 240, 56, '🏠 메인 마을로', () => {
+          state = 'title';
           returnToHub();
-        }, '#fff', '#862e9c');
+        }, '#fff', '#099268');
       }
 
-      // 모달 팝업
+      // 팝업 모달
       if (modalMsg) {
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
         ctx.fillRect(0, 0, W, H);
         panel(200, 200);
         const lines = modalMsg.split('\n');
-        lines.forEach((l, idx) => {
-          text(l, W / 2, 250 + idx * 24, 16, '#4a2350', 'center');
-        });
+        lines.forEach((l, idx) => text(l, W / 2, 250 + idx * 24, 16, '#4a2350', 'center'));
         button(100, 330, 160, 46, '확인', () => { modalMsg = ''; }, '#ff8fc8', '#fff');
       }
     }
 
-    // 터치 입력 처리
+    // 터치/드래그 입력 처리
     function onPointerDown(p) {
-      if (state === 'play' && !waitingNext) {
+      if (state === 'catch') {
+        dragActive = true;
+        basketTargetX = clamp(p.x, 34, W - 34);
+      } else if (state === 'play' && !waitingNext) {
         for (let i = 0; i < 3; i++) {
           const x = CARD_XS[i];
           const y = CARD_Y;
-          if (p.x >= x && p.x <= x + CARD_W && p.y >= y && p.y <= y + CARD_H) {
+          if (p.x >= x && p.x <= x + CARD_W && p.y >= y - 10 && p.y <= y + CARD_H + 10) {
             selectCard(i);
             return;
           }
@@ -580,18 +699,31 @@
       }
     }
 
-    function onPointerMove() {}
-    function onPointerUp() {}
+    function onPointerMove(p) {
+      if (state === 'catch' && dragActive) {
+        basketTargetX = clamp(p.x, 34, W - 34);
+      }
+    }
+
+    function onPointerUp() {
+      dragActive = false;
+    }
 
     function back() {
       if (modalMsg) { modalMsg = ''; return true; }
-      if (state === 'play') { state = 'pause'; return true; }
-      if (state === 'pause') { state = 'play'; return true; }
-      if (state === 'title' || state === 'levelDown' || state === 'over' || state === 'levelClear') {
+      if (state === 'catch' || state === 'play') { returnToHub(); state = 'title'; return true; }
+      if (state === 'title' || state === 'levelDown' || state === 'over' || state === 'levelClear' || state === 'catchOver') {
+        state = 'title';
         returnToHub();
         return true;
       }
       return false;
+    }
+
+    function onEnter() {
+      level = save.level || 1;
+      state = 'title';
+      modalMsg = '';
     }
 
     return {
@@ -602,11 +734,16 @@
       get lives() { return lives; },
       set lives(v) { lives = v; },
       get currentProblem() { return currentProblem; },
+      get catchCount() { return catchCount; },
+      get catchTarget() { return catchTarget; },
       get todayFails() { checkDailyReset(); return save.todayFails; },
       set todayFails(v) { save.todayFails = v; persist(); },
       get remainingDailyFails() { return getRemainingDailyFails(); },
       resetDaily() { save.todayFails = 0; save.todayDate = common.getTodayStr(); persist(); },
+      onEnter,
       startLevel,
+      startQuizPhase,
+      finishCatch() { catchCount = catchTarget; catchItems = []; catchClearT = 0.05; state = 'catchClear'; },
       selectCard,
       render,
       onPointerDown,

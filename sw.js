@@ -1,8 +1,9 @@
-// 오프라인 실행용 서비스 워커
-const CACHE = 'hatchuping-study-v1.4.0';
+// 자동 업데이트 지원(Network-First) + 오프라인 실행용 서비스 워커
+const CACHE = 'hatchuping-study-v2.0.0';
 const FILES = [
   './',
   './index.html',
+  './art.js',
   './game.js',
   './math_game.js',
   './racing_game.js',
@@ -19,9 +20,27 @@ const FILES = [
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
+
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(
+    caches.keys()
+      .then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
 });
+
+// Network-First: 온라인이면 항상 최신 업데이트를 받아오고 캐시 갱신, 오프라인이면 캐시 사용
 self.addEventListener('fetch', (e) => {
-  e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request)));
+  if (e.request.method !== 'GET') return;
+  e.respondWith(
+    fetch(e.request)
+      .then((res) => {
+        if (res && res.status === 200) {
+          const clone = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, clone)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() => caches.match(e.request))
+  );
 });

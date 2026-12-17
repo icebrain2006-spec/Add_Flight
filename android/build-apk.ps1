@@ -19,8 +19,9 @@ $build = "$and\build"
 if (Test-Path $build) { Remove-Item $build -Recurse -Force }
 New-Item -ItemType Directory -Force "$build\assets\www", "$build\classes", "$build\dex" | Out-Null
 
-# 1) 웹 게임 파일 복사
-Copy-Item "$root\index.html", "$root\game.js", "$root\math_game.js", "$root\racing_game.js", "$root\hanja_game.js", "$root\hanja.js", "$root\words.js", "$root\quiz.js", "$root\icon.svg" "$build\assets\www"
+# 1) 웹 게임 파일 복사 (art.js 및 원격 자동 업데이트 URL 설정 포함)
+Copy-Item "$root\index.html", "$root\art.js", "$root\game.js", "$root\math_game.js", "$root\racing_game.js", "$root\hanja_game.js", "$root\hanja.js", "$root\words.js", "$root\quiz.js", "$root\icon.svg" "$build\assets\www"
+if (Test-Path "$and\remote_url.txt") { Copy-Item "$and\remote_url.txt" "$build\assets\www\remote_url.txt" }
 
 # 2) 리소스 컴파일 + 링크
 & "$bt\aapt2.exe" compile --dir "$and\res" -o "$build\res.zip"; if ($LASTEXITCODE) { throw 'aapt2 compile 실패' }

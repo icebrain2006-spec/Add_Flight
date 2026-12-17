@@ -133,7 +133,8 @@
     }
 
     let state = 'title', time = 0;
-    let level = save.level, selLevel = save.level;
+    let level = save.level;
+    let nextAssignedMode = null;
     let player, bullets, enemies, eBullets, items, particles;
     let kills, target, spawnT, fireT, boss, bossSpawned, power, lives, clearT;
     let quiz = null, drag = null;
@@ -156,7 +157,7 @@
       failPrevLevel = level;
       if (fromQuiz) {
         level = Math.max(1, level - 1);
-        save.level = level; selLevel = level;
+        save.level = level;
         persist();
         state = 'quizLevelDown';
       } else {
@@ -331,8 +332,10 @@
     function answer(v) {
       if (quiz.good > 0 || state !== 'quiz') return;
       if (v === quiz.prob.ans) {
-        sfx.good(); quiz.good = 0.8; quiz.msg = '정답이에요! 💖';
+        sfx.good(); quiz.good = 0.85; quiz.msg = '정답이에요! +10 P ⭐';
         burst(W / 2, 200, '#ffd34d', 18);
+        // 오직 수학 문제 정답일 때만 포인트 지급!
+        if (common.addPoints) common.addPoints(10, W / 2, 180);
       } else {
         sfx.bad();
         quiz.wrong.add(v);
@@ -365,6 +368,9 @@
           quiz.idx++;
           if (quiz.idx >= quiz.spec.count) {
             save.level = level + 1; save.max = Math.max(save.max, level + 1); persist();
+            level = save.level;
+            // 레벨 클리어 시 다음 랜덤 게임 배정!
+            nextAssignedMode = common.onModeCleared ? common.onModeCleared('math') : 'racing';
             state = 'quizDone'; sfx.clear();
           } else {
             quiz.prob = makeProblem(quiz.spec);
@@ -378,11 +384,16 @@
 
     function drawBg(dt) {
       const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#ffd3ea'); g.addColorStop(0.55, '#e6dcff'); g.addColorStop(1, '#c6e8ff');
+      g.addColorStop(0, '#ffd6ec'); g.addColorStop(0.5, '#e8e0ff'); g.addColorStop(1, '#c8ecff');
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      if (common.art) {
+        common.art.drawRainbow(ctx, W / 2, 260, 210, 0.22);
+        common.art.drawCloud(ctx, ((time * 14) % (W + 80)) - 40, 110, 0.9, 0.72);
+        common.art.drawCloud(ctx, ((time * 10 + 190) % (W + 80)) - 40, 240, 0.7, 0.65);
+      }
       for (const s of bgStars) {
         s.y += s.v * dt; if (s.y > H + 10) { s.y = -10; s.x = rnd(0, W); }
-        ctx.fillStyle = s.h ? 'rgba(255,140,190,0.35)' : 'rgba(255,255,255,0.8)';
+        ctx.fillStyle = s.h ? 'rgba(255,140,190,0.4)' : 'rgba(255,255,255,0.85)';
         if (s.h) heart(s.x, s.y, s.s * 1.6); else star(s.x, s.y, s.s, time);
       }
     }
@@ -423,36 +434,44 @@
     }
 
     function drawTitle() {
-      // 상단 홈 버튼
-      button(12, 12, 68, 36, '🏠 홈', returnToHub, { size: 16, color: '#9d7ad2', stroke: '#5e3894' });
+      // 상단 홈 버튼 & 보유 포인트
+      button(12, 12, 68, 36, '🏠 홈', returnToHub, { size: 15, color: '#9d7ad2', stroke: '#5e3894' });
+      const pts = common.getPoints ? common.getPoints() : 0;
+      ctx.fillStyle = 'rgba(255,243,191,0.95)';
+      rrect(W - 108, 14, 96, 32, 12); ctx.fill();
+      text(`⭐ ${pts} P`, W - 60, 30, 14, '#d9480f', 'center', null);
 
-      text('숫자핑', W / 2, 85, 56, '#fff');
-      text('덧셈·뺄셈 슈팅 대모험 🚀', W / 2, 140, 26, '#fff8b0', 'center', '#8a5cd6');
-      drawPlayer(W / 2, 225 + Math.sin(time * 2) * 8, time, false);
+      text('숫자핑', W / 2, 88, 52, '#fff', 'center', '#c2255c');
+      text('덧셈·뺄셈 슈팅 대모험 🚀', W / 2, 138, 22, '#fff8b0', 'center', '#8a5cd6');
+      drawPlayer(W / 2, 222 + Math.sin(time * 2.5) * 8, time, false);
+
+      // 귀여운 동물 친구 응원단
+      if (common.art && common.getPetProgress) {
+        const pet = common.getPetProgress().current;
+        common.art.drawPet(ctx, pet.id, 78, 250, 0.95, time, 'happy');
+        common.art.drawPet(ctx, 'chick', 282, 252, 0.85, time + 1, 'normal');
+      }
 
       const rem = getRemainingDailyFails();
       ctx.fillStyle = rem > 0 ? '#ff4f9a' : '#a99aad';
-      heart(W / 2 - 80, 295, 18);
-      text(`오늘 남은 도전 기회: ${rem} / 3회`, W / 2 + 10, 297, 17, rem > 0 ? '#fff' : '#e0d5e5', 'center', rem > 0 ? '#6a3cb6' : '#777');
+      heart(W / 2 - 80, 306, 18);
+      text(`오늘 남은 도전 기회: ${rem} / 3회`, W / 2 + 10, 308, 16, rem > 0 ? '#fff' : '#e0d5e5', 'center', rem > 0 ? '#6a3cb6' : '#777');
 
+      // 현재 레벨만 도전 가능 (레벨 선택 불가!)
       if (rem > 0) {
-        button(60, 325, 240, 65, `▶ 시작 (Lv ${selLevel})`, () => startLevel(selLevel));
+        button(50, 340, 260, 70, `▶ Lv.${level} 출발하기!`, () => startLevel(level), { size: 22, color: '#ff6fa8', stroke: '#c2255c' });
       } else {
-        button(60, 325, 240, 65, '내일 만나요 🌙', () => {
+        button(50, 340, 260, 70, '내일 만나요 🌙', () => {
           modalMsg = '오늘의 도전 기회(3회)를 모두 사용했어요!\n내일 다시 만나요 🌙';
         }, { color: '#b9aebf', stroke: '#8a7d90' });
       }
 
-      if (save.max > 1) {
-        button(40, 405, 60, 46, '◀', () => { selLevel = Math.max(1, selLevel - (selLevel > 10 ? 10 : 1)); }, { color: '#b48cf0', stroke: '#6a3cb6' });
-        text(`레벨 선택`, W / 2, 428, 20, '#fff', 'center', '#6a3cb6');
-        button(260, 405, 60, 46, '▶', () => { selLevel = Math.min(save.max, selLevel + (selLevel >= 10 ? 10 : 1)); }, { color: '#b48cf0', stroke: '#6a3cb6' });
-        text(`최고 기록: Lv ${save.max}`, W / 2, 470, 16, '#fff', 'center', '#6a3cb6');
-      }
-
-      text('손가락으로 끌어서 움직여요!', W / 2, 535, 16, '#fff', 'center', '#6a3cb6');
-      text('1문제에 2번 틀리면 하트 감소 (소진시 Lv다운)', W / 2, 560, 13, '#fff', 'center', '#8a5cd6');
-      text('하루 하트 소진은 3회까지만 가능해요', W / 2, 584, 13, '#fff8b0', 'center', '#c2306a');
+      // 안내 카드
+      panel(432, 132, 316);
+      text(`현재 도전 단계: Lv.${level} (고정)`, W / 2, 460, 16, '#7048e8', 'center', null);
+      text('손가락으로 끌어서 슈팅을 클리어한 뒤', W / 2, 488, 13, '#555', 'center', null);
+      text('수학 문제를 맞히면 ⭐ +10 포인트!', W / 2, 510, 14, '#d9480f', 'center', null);
+      text('문제를 틀려 하트를 잃으면 레벨 다운 후 재도전!', W / 2, 536, 12, '#c2255c', 'center', null);
 
       if (modalMsg) {
         ctx.fillStyle = 'rgba(40,20,50,0.55)'; ctx.fillRect(0, 0, W, H);
@@ -495,6 +514,12 @@
           color: colors[i], stroke: strokes[i],
         });
       });
+
+      // 하단 응원 동물 친구
+      if (common.art && common.getPetProgress) {
+        const pet = common.getPetProgress().current;
+        common.art.drawPet(ctx, pet.id, W / 2, 595, 0.85, time, q.good > 0 ? 'happy' : 'normal');
+      }
     }
 
     function drawQuizLevelDown() {
@@ -506,12 +531,12 @@
       const rem = getRemainingDailyFails();
       text(`오늘 남은 도전 기회: ${rem} / 3회`, W / 2, 320, 18, rem > 0 ? '#6a3cb6' : '#c2306a', 'center', '#fff');
       if (rem > 0) {
-        button(60, 370, 240, 60, `Lv ${level} 다시 도전 ▶`, () => startLevel(level));
-        button(60, 445, 240, 50, '처음 화면', () => { selLevel = level; state = 'title'; }, { color: '#b48cf0', stroke: '#6a3cb6', size: 19 });
+        button(60, 370, 240, 60, `Lv ${level} 다시 게임하기 ▶`, () => startLevel(level));
+        button(60, 445, 240, 50, '🏠 홈으로', returnToHub, { color: '#b48cf0', stroke: '#6a3cb6', size: 19 });
       } else {
         text('오늘의 도전 기회(3회)를 모두 사용했어요!', W / 2, 365, 15, '#c2306a', 'center', '#fff');
         text('내일 다시 만나요 🌙', W / 2, 395, 22, '#ff4f9a', 'center', '#fff');
-        button(60, 445, 240, 55, '처음 화면', () => { selLevel = level; state = 'title'; }, { color: '#b48cf0', stroke: '#6a3cb6', size: 20 });
+        button(60, 445, 240, 55, '🏠 홈으로', returnToHub, { color: '#b48cf0', stroke: '#6a3cb6', size: 20 });
       }
     }
 
@@ -539,21 +564,21 @@
           panel(170, 300);
           text('잠깐 쉬어요', W / 2, 230, 36, '#ff4f9a', 'center', '#fff');
           button(70, 320, 220, 60, '계속하기', () => { state = 'play'; });
-          button(70, 395, 220, 55, '처음 화면', () => { selLevel = level; state = 'title'; }, { color: '#b48cf0', stroke: '#6a3cb6', size: 20 });
+          button(70, 395, 220, 55, '🏠 홈으로', () => { state = 'title'; returnToHub(); }, { color: '#b48cf0', stroke: '#6a3cb6', size: 20 });
         }
         if (state === 'over') {
           const rem = getRemainingDailyFails();
           ctx.fillStyle = 'rgba(80,40,100,0.35)'; ctx.fillRect(0, 0, W, H);
           panel(170, 300);
           text('아쉬워요!', W / 2, 230, 36, '#ff4f9a', 'center', '#fff');
-          text(`하트를 모두 잃었어요!\n오늘 남은 기회: ${rem} / 3회`, W / 2, 280, 16, rem > 0 ? '#6a3cb6' : '#c2306a', 'center', '#fff');
+          text(`하트를 모두 잃었어요! (남은 기회: ${rem}/3)`, W / 2, 280, 15, rem > 0 ? '#6a3cb6' : '#c2306a', 'center', '#fff');
           if (rem > 0) {
-            button(70, 330, 220, 55, '다시 도전', () => startLevel(level));
-            button(70, 395, 220, 50, '처음 화면', () => { selLevel = level; state = 'title'; }, { color: '#b48cf0', stroke: '#6a3cb6', size: 20 });
+            button(70, 330, 220, 55, `Lv ${level} 다시 도전`, () => startLevel(level));
+            button(70, 395, 220, 50, '🏠 홈으로', () => { state = 'title'; returnToHub(); }, { color: '#b48cf0', stroke: '#6a3cb6', size: 20 });
           } else {
             text('오늘 3회를 모두 사용했어요!', W / 2, 335, 14, '#c2306a', 'center', '#fff');
             text('내일 다시 만나요 🌙', W / 2, 360, 20, '#ff4f9a', 'center', '#fff');
-            button(70, 400, 220, 55, '처음 화면', () => { selLevel = level; state = 'title'; }, { color: '#b48cf0', stroke: '#6a3cb6', size: 20 });
+            button(70, 400, 220, 55, '🏠 홈으로', () => { state = 'title'; returnToHub(); }, { color: '#b48cf0', stroke: '#6a3cb6', size: 20 });
           }
         }
       } else if (state === 'quiz') {
@@ -563,11 +588,22 @@
         for (const pt of particles) { ctx.fillStyle = pt.color; star(pt.x, pt.y, pt.size, pt.life * 5); }
         drawQuizLevelDown();
       } else if (state === 'quizDone') {
-        drawPlayer(W / 2, 130 + Math.sin(time * 3) * 6, time, false);
-        panel(190, 280);
-        text('모두 맞혔어요!', W / 2, 250, 36, '#ff4f9a', 'center', '#fff');
-        text('정말 잘했어요 💖', W / 2, 300, 22, '#8a5cd6', 'center', '#fff');
-        button(60, 360, 240, 70, `다음 레벨 ${level + 1} ▶`, () => startLevel(level + 1));
+        drawPlayer(W / 2, 125 + Math.sin(time * 3) * 6, time, false);
+        if (common.art && common.getPetProgress) {
+          common.art.drawPet(ctx, common.getPetProgress().current.id, 84, 150, 0.9, time, 'happy');
+          common.art.drawPet(ctx, 'bunny', 276, 150, 0.9, time + 0.5, 'happy');
+        }
+        panel(185, 325);
+        text('미션 클리어! 🎉', W / 2, 238, 32, '#ff4f9a', 'center', '#fff');
+        text('수학 문제를 모두 맞혔어요 💖', W / 2, 282, 17, '#7048e8', 'center', '#fff');
+        const nextMeta = common.getModeMeta && nextAssignedMode ? common.getModeMeta(nextAssignedMode) : { icon: '🎲', name: '다음 게임' };
+        text(`다음 랜덤 미션: ${nextMeta.icon} ${nextMeta.name}`, W / 2, 318, 16, '#d9480f', 'center', '#fff');
+        button(48, 355, 264, 66, `🎲 ${nextMeta.name} 도전하기 ▶`, () => {
+          state = 'title';
+          if (common.goToAssignedMission) common.goToAssignedMission();
+          else returnToHub();
+        }, { size: 20, color: '#ff6fa8', stroke: '#c2255c' });
+        button(80, 435, 200, 48, '🏠 메인 마을로', () => { state = 'title'; returnToHub(); }, { size: 16, color: '#b48cf0', stroke: '#6a3cb6' });
       }
     }
 
@@ -592,9 +628,15 @@
       if (modalMsg) { modalMsg = ''; return true; }
       if (state === 'play') { state = 'pause'; drag = null; return true; }
       if (state === 'pause') { state = 'play'; return true; }
-      if (state === 'over' || state === 'quizLevelDown') { selLevel = level; state = 'title'; return true; }
+      if (state === 'over' || state === 'quizLevelDown' || state === 'quizDone') { state = 'title'; returnToHub(); return true; }
       if (state === 'title') { returnToHub(); return true; }
       return false;
+    }
+
+    function onEnter() {
+      level = save.level;
+      state = 'title';
+      modalMsg = '';
     }
 
     return {
@@ -608,6 +650,7 @@
       set todayFails(v) { save.todayFails = v; persist(); },
       get remainingDailyFails() { return getRemainingDailyFails(); },
       resetDaily() { save.todayFails = 0; save.todayDate = common.getTodayStr(); persist(); },
+      onEnter,
       startLevel,
       startQuiz,
       answer,

@@ -34,8 +34,9 @@
 
     // 게임 상태 변수
     let state = 'title'; // 'title', 'play', 'reviewWrong', 'pause', 'levelDown', 'levelClear', 'over'
-    let level = 1;
-    let selLevel = 1;
+    let level = save.level || 1;
+    let failPrevLevel = level;
+    let nextAssignedMode = null;
     let lives = 2; // 한 레벨 당 2번 기회 (2번 틀리면 하트 1개 차감 & 레벨 다운)
     let score = 0;
     let time = 0;
@@ -117,8 +118,9 @@
         modalMsg = '오늘의 하트가 모두 소진되었어요!\n내일 다시 충전돼요 💖';
         return;
       }
-      level = Math.max(1, lvl);
-      selLevel = level;
+      level = Math.max(1, lvl || save.level || 1);
+      save.level = level;
+      persist();
       lives = 2; // 기회 2회
       currentCorrect = 0;
       requiredCorrect = racingLevelTarget(level);
@@ -159,6 +161,10 @@
     // 레벨 다운 전이
     function triggerLevelDown() {
       shakeTime = 0; // 흔들림 영구 리셋!
+      failPrevLevel = level;
+      level = Math.max(1, level - 1);
+      save.level = level;
+      persist();
       sfx('over');
       if (getRemainingDailyFails() <= 0) {
         state = 'over';
@@ -249,19 +255,25 @@
       ctx.restore();
     }
 
-    // 도로 렌더링
+    // 도로 렌더링 (동화 속 꽃길 + 귀여운 동물 응원단)
     function drawRoad() {
-      // 배경 잔디 (부드러운 민트 그린)
-      ctx.fillStyle = '#9fe3b5';
+      // 배경 잔디 (부드러운 민트-연두 그라데이션)
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#b2f2bb');
+      g.addColorStop(1, '#8ce99a');
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
 
       // 트랙 잔디 꽃 장식
-      ctx.fillStyle = '#ff9ecb';
-      circle(18, ((time * 40) % H), 4);
-      circle(W - 18, ((time * 40 + 200) % H), 4);
-      circle(14, ((time * 40 + 350) % H), 3);
+      if (common.art) {
+        for (let i = 0; i < 4; i++) {
+          const fy = ((roadOffsetY * 0.7 + i * 170) % (H + 40)) - 20;
+          common.art.drawFlower(ctx, 13, fy, 5.5, i % 2 === 0 ? '#ff9ec4' : '#ffe066', '#ffffff');
+          common.art.drawFlower(ctx, W - 13, (fy + 85) % H, 5.5, i % 2 === 0 ? '#b197fc' : '#ff8787', '#ffe066');
+        }
+      }
 
-      // 도로 아스팔트 (부드러운 퍼플 그레이)
+      // 도로 아스팔트 (부드러운 라벤더 그레이)
       const roadLeft = 30;
       const roadWidth = 300;
       ctx.fillStyle = '#5c4e6b';
@@ -349,21 +361,24 @@
         if (hitDistance < 28 && hitLane) {
           // 충돌 발생!
           if (item.isCorrect) {
-            // 정답 획득!
+            // 정답 획득! 오직 문제 정답일 때만 포인트 지급!
             sfx('correct');
             spawnParticles(item.x, item.y, '#ff4f9a', 20);
-            spawnParticles(item.x, item.y, '#ffd34d', 10);
+            spawnParticles(item.x, item.y, '#ffd34d', 12);
+            if (common.addPoints) common.addPoints(10, item.x, item.y - 24);
             currentCorrect++;
             wordsOnRoad = []; // 남은 단어 클리어
 
             if (currentCorrect >= requiredCorrect) {
-              // 레벨 클리어!
+              // 레벨 클리어! 다음 랜덤 게임 배정
               sfx('win');
               if (level >= save.max) {
                 save.max = level + 1;
               }
               save.level = level + 1;
+              level = save.level;
               persist();
+              nextAssignedMode = common.onModeCleared ? common.onModeCleared('racing') : 'hanja';
               state = 'levelClear';
               return;
             } else {
@@ -553,56 +568,72 @@
         }
       }
 
-      // 타이틀 화면
+      // 타이틀 화면 (레벨 선택 불가, 현재 레벨 고정!)
       if (state === 'title') {
-        ctx.fillStyle = 'rgba(255, 245, 250, 0.94)';
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, '#e5dbff'); bg.addColorStop(0.55, '#fff0f6'); bg.addColorStop(1, '#d3f9d8');
+        ctx.fillStyle = bg;
         ctx.fillRect(0, 0, W, H);
 
-        // 상단 홈 버튼
-        button(16, 16, 60, 36, '🏠 홈', () => returnToHub(), '#fff', '#ff5fa8');
+        if (common.art) {
+          common.art.drawRainbow(ctx, W / 2, 230, 190, 0.25);
+          common.art.drawCloud(ctx, ((time * 12) % (W + 80)) - 40, 88, 0.85, 0.8);
+        }
 
-        // 타이틀 로고
-        drawCart(W / 2, 130 + Math.sin(time * 3) * 6, time);
-        text('🏎️ 영어핑 레이싱', W / 2, 210, 32, '#ff3385', 'center', '#fff', 800);
-        text('단어를 모으며 신나게 달려요!', W / 2, 242, 15, '#7a4e8a', 'center');
+        // 상단 홈 버튼 & 보유 포인트
+        button(14, 14, 68, 36, '🏠 홈', () => returnToHub(), '#9d7ad2', '#ffffff');
+        const pts = common.getPoints ? common.getPoints() : 0;
+        ctx.fillStyle = '#fff3bf';
+        rrect(W - 110, 16, 96, 32, 12);
+        text(`⭐ ${pts} P`, W - 62, 32, 14, '#d9480f', 'center', null, 800);
 
-        // 레벨 선택 박스
-        panel(275, 160);
-        text(`도전 레벨: Lv.${selLevel}`, W / 2, 315, 22, '#4a2350', 'center', null, 700);
+        // 타이틀 로고 & 응원 동물 친구
+        drawCart(W / 2, 138 + Math.sin(time * 3) * 6, time);
+        if (common.art && common.getPetProgress) {
+          const pet = common.getPetProgress().current;
+          common.art.drawPet(ctx, pet.id, 72, 175, 0.9, time, 'happy');
+          common.art.drawPet(ctx, 'cat', 288, 175, 0.85, time + 0.8, 'normal');
+        }
+        text('🏎️ 영어핑 레이싱', W / 2, 222, 31, '#7048e8', 'center', '#fff', 800);
+        text('꽃길을 달리며 영단어를 맞혀요!', W / 2, 254, 14, '#5f3dc4', 'center', null, 700);
 
-        button(65, 345, 60, 48, '◀', () => {
-          if (selLevel > 1) selLevel--;
-        }, '#fff', '#ff5fa8');
-
-        button(235, 345, 60, 48, '▶', () => {
-          if (selLevel < save.max) selLevel++;
-        }, '#fff', '#ff5fa8');
-
-        text(`최고 오픈: Lv.${save.max}`, W / 2, 375, 14, '#999', 'center');
+        // 현재 레벨 고정 카드 (레벨 선택 불가)
+        panel(276, 146);
+        text(`현재 도전 단계: Lv.${level}`, W / 2, 314, 21, '#4a2350', 'center', null, 800);
+        text('정답 단어를 먹으면 ⭐ +10 포인트!', W / 2, 346, 14, '#d9480f', 'center', null, 700);
+        text('2번 틀리면 하트 소진 & 레벨 다운 후 재도전', W / 2, 374, 12, '#c2255c', 'center', null, 600);
+        const rem = getRemainingDailyFails();
+        text(`오늘 남은 도전 기회: ${rem}/3회`, W / 2, 400, 13, rem > 0 ? '#7048e8' : '#c92a2a', 'center', null, 700);
 
         // 시작 버튼
-        button(60, 465, 240, 60, '레이싱 출발! 🏁', () => startLevel(selLevel), '#ffe600', '#c2185b');
-
-        // 오늘 남은 하트 기회
-        const rem = getRemainingDailyFails();
-        text(`오늘 남은 도전 기회: ${rem}/3회`, W / 2, 545, 14, rem > 0 ? '#ff4f9a' : '#c92a2a', 'center');
+        button(48, 446, 264, 68, `▶ Lv.${level} 레이싱 출발! 🏁`, () => startLevel(level), '#845ef7', '#ffffff', '클리어하면 다음 랜덤 게임으로 넘어가요!');
       }
 
       // 레벨 클리어 화면
       if (state === 'levelClear') {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.fillStyle = 'rgba(255, 250, 255, 0.95)';
         ctx.fillRect(0, 0, W, H);
 
-        drawCart(W / 2, 130 + Math.sin(time * 3) * 6, time);
-        panel(190, 270);
-        text('레벨 완주 성공! 🎉', W / 2, 250, 28, '#ff3385', 'center', '#fff', 800);
-        text('모든 단어를 멋지게 찾았어요!', W / 2, 290, 15, '#7a4e8a', 'center');
+        drawCart(W / 2, 125 + Math.sin(time * 3) * 6, time);
+        if (common.art && common.getPetProgress) {
+          common.art.drawPet(ctx, common.getPetProgress().current.id, 78, 148, 0.9, time, 'happy');
+          common.art.drawPet(ctx, 'chick', 282, 148, 0.9, time + 0.6, 'happy');
+        }
+        panel(185, 315);
+        text('미션 클리어! 🎉', W / 2, 236, 30, '#ff3385', 'center', '#fff', 800);
+        text('모든 영단어를 멋지게 찾았어요 💖', W / 2, 276, 15, '#7a4e8a', 'center', null, 700);
 
-        button(60, 340, 240, 60, `다음 레벨 Lv.${level + 1} ▶`, () => {
-          startLevel(level + 1);
-        }, '#ffe600', '#c2185b');
+        const nextMeta = common.getModeMeta && nextAssignedMode ? common.getModeMeta(nextAssignedMode) : { icon: '🎲', name: '다음 게임' };
+        text(`다음 랜덤 미션: ${nextMeta.icon} ${nextMeta.name}`, W / 2, 312, 15, '#d9480f', 'center', null, 800);
 
-        button(90, 415, 180, 44, '🏠 모드 선택', () => {
+        button(46, 344, 268, 66, `🎲 ${nextMeta.name} 도전하기 ▶`, () => {
+          state = 'title';
+          if (common.goToAssignedMission) common.goToAssignedMission();
+          else returnToHub();
+        }, '#845ef7', '#ffffff');
+
+        button(80, 426, 200, 48, '🏠 메인 마을로', () => {
+          state = 'title';
           returnToHub();
         }, '#fff', '#9c36b5');
       }
@@ -613,19 +644,19 @@
         ctx.fillStyle = 'rgba(255, 240, 245, 0.95)';
         ctx.fillRect(0, 0, W, H);
 
-        panel(160, 280);
-        text('💔 하트 소진!', W / 2, 220, 30, '#ff3366', 'center', '#fff', 800);
-        text('2번 틀려서 1레벨 내려가요', W / 2, 260, 16, '#666', 'center');
+        panel(160, 290);
+        text('💔 하트 소진!', W / 2, 215, 30, '#ff3366', 'center', '#fff', 800);
+        text(`2번 틀려서 레벨 다운: Lv.${failPrevLevel} ➔ Lv.${level}`, W / 2, 258, 15, '#666', 'center', null, 700);
 
-        const newLvl = Math.max(1, level - 1);
         const rem = getRemainingDailyFails();
-        text(`오늘 남은 기회: ${rem}/3회`, W / 2, 295, 14, '#ff5fa8', 'center');
+        text(`오늘 남은 기회: ${rem}/3회`, W / 2, 292, 14, '#ff5fa8', 'center', null, 700);
 
-        button(60, 345, 240, 56, `Lv.${newLvl} 에서 재도전`, () => {
-          startLevel(newLvl);
-        }, '#ffd166', '#c2185b');
+        button(55, 336, 250, 58, `Lv.${level} 다시 레이싱 ▶`, () => {
+          startLevel(level);
+        }, '#ff6fa8', '#ffffff');
 
-        button(90, 415, 180, 44, '🏠 모드 선택', () => {
+        button(90, 408, 180, 44, '🏠 메인 마을로', () => {
+          state = 'title';
           returnToHub();
         }, '#fff', '#9c36b5');
       }
@@ -704,6 +735,13 @@
       return false;
     }
 
+    function onEnter() {
+      level = save.level || 1;
+      state = 'title';
+      shakeTime = 0;
+      modalMsg = '';
+    }
+
     return {
       name: 'racing',
       get state() { return state; },
@@ -718,6 +756,7 @@
       set todayFails(v) { save.todayFails = v; persist(); },
       get remainingDailyFails() { return getRemainingDailyFails(); },
       resetDaily() { save.todayFails = 0; save.todayDate = common.getTodayStr(); persist(); },
+      onEnter,
       startLevel,
       triggerWrongReview,
       triggerLevelDown,
