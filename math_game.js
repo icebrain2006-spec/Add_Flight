@@ -76,31 +76,12 @@
       return Math.max(0, 3 - (save.todayFails || 0));
     }
 
-    // 캐릭터 그리기
+    // 메인 캐릭터 그리기 (첨부 캐릭터 이서 + 별 마법봉!)
     function drawPlayer(x, y, t, blink) {
       if (blink) return;
-      ctx.save(); ctx.translate(x, y); ctx.scale(1.3, 1.3);
-      const f = Math.sin(t * 22) * 0.25;
-      ctx.fillStyle = 'rgba(170,225,255,0.85)';
-      ellipse(-19, 6, 13, 7, -0.6 + f); ellipse(19, 6, 13, 7, 0.6 - f);
-      ctx.fillStyle = 'rgba(210,240,255,0.85)';
-      ellipse(-15, 15, 8, 5, -0.2 - f); ellipse(15, 15, 8, 5, 0.2 + f);
-      ctx.fillStyle = '#ff8fc8';
-      ctx.beginPath(); ctx.moveTo(-8, 8); ctx.lineTo(8, 8); ctx.lineTo(14, 26); ctx.quadraticCurveTo(0, 30, -14, 26); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#fff'; heart(0, 17, 8);
-      ctx.fillStyle = '#ff5fa8'; heart(-13, -16, 13); heart(13, -16, 13);
-      ctx.fillStyle = '#ffe9f0'; circle(0, -3, 15);
-      ctx.fillStyle = '#ff5fa8';
-      ctx.beginPath(); ctx.arc(0, -4, 16, Math.PI * 1.02, Math.PI * 1.98); ctx.quadraticCurveTo(0, -10, -16, -5); ctx.fill();
-      ctx.strokeStyle = '#ff5fa8'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(0, -19); ctx.quadraticCurveTo(4, -26, 2, -30); ctx.stroke();
-      ctx.fillStyle = '#ffd34d'; heart(2, -31, 9);
-      ctx.fillStyle = '#4a2350'; ellipse(-6, -1, 3.6, 5); ellipse(6, -1, 3.6, 5);
-      ctx.fillStyle = '#fff'; circle(-4.8, -3, 1.6); circle(7.2, -3, 1.6); circle(-7, 1.5, 0.8); circle(5, 1.5, 0.8);
-      ctx.fillStyle = 'rgba(255,110,160,0.55)'; ellipse(-10.5, 5, 3.2, 2); ellipse(10.5, 5, 3.2, 2);
-      ctx.strokeStyle = '#c2306a'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(0, 4, 2.6, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
-      ctx.restore();
+      if (common.art && common.art.drawYiseo) {
+        common.art.drawYiseo(ctx, x, y, 1.08, t, false);
+      }
     }
 
     function drawEnemy(e) {
@@ -384,16 +365,17 @@
 
     function drawBg(dt) {
       const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#ffd6ec'); g.addColorStop(0.5, '#e8e0ff'); g.addColorStop(1, '#c8ecff');
+      g.addColorStop(0, '#5bb8ff'); g.addColorStop(0.55, '#a8e0ff'); g.addColorStop(1, '#e3f7ff');
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       if (common.art) {
-        common.art.drawRainbow(ctx, W / 2, 260, 210, 0.22);
-        common.art.drawCloud(ctx, ((time * 14) % (W + 80)) - 40, 110, 0.9, 0.72);
-        common.art.drawCloud(ctx, ((time * 10 + 190) % (W + 80)) - 40, 240, 0.7, 0.65);
+        common.art.drawCloud(ctx, ((time * 14) % (W + 80)) - 40, 100, 1.0, 0.85);
+        common.art.drawCloud(ctx, ((time * 9 + 190) % (W + 80)) - 40, 230, 0.78, 0.75);
+        common.art.drawButterfly(ctx, 42 + Math.sin(time * 1.4) * 14, 150, time, 0.8, 'purple');
+        common.art.drawButterfly(ctx, W - 40 + Math.cos(time * 1.2) * 14, 190, time + 1, 0.8, 'warm');
       }
       for (const s of bgStars) {
         s.y += s.v * dt; if (s.y > H + 10) { s.y = -10; s.x = rnd(0, W); }
-        ctx.fillStyle = s.h ? 'rgba(255,140,190,0.4)' : 'rgba(255,255,255,0.85)';
+        ctx.fillStyle = s.h ? 'rgba(255,140,190,0.45)' : 'rgba(255,243,191,0.9)';
         if (s.h) heart(s.x, s.y, s.s * 1.6); else star(s.x, s.y, s.s, time);
       }
     }

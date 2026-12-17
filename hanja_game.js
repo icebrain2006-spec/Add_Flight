@@ -257,44 +257,24 @@
       }
     }
 
-    // 동화 속 숲속 배경 그리기
+    // 첨부 캐릭터 기반 화창한 동화 초원 배경 그리기
     function drawForestBg() {
-      const grad = ctx.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, '#d0ebff');
-      grad.addColorStop(0.55, '#fff5f7');
-      grad.addColorStop(1, '#d3f9d8');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, H);
-
-      if (common.art) {
-        common.art.drawRainbow(ctx, W / 2, 230, 195, 0.24);
-        common.art.drawCloud(ctx, ((time * 11) % (W + 80)) - 40, 96, 0.9, 0.8);
-        common.art.drawCloud(ctx, ((time * 8 + 180) % (W + 80)) - 40, 148, 0.72, 0.75);
-      }
-
-      // 하단 숲속 잔디 언덕
-      ctx.fillStyle = '#96f2d7';
-      ctx.beginPath();
-      ctx.ellipse(W / 2, H + 35, 250, 115, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (common.art) {
-        common.art.drawFlower(ctx, 36, H - 30, 6.5, '#ff9ec4', '#ffe066');
-        common.art.drawFlower(ctx, 322, H - 36, 6.5, '#b197fc', '#ffe066');
-        common.art.drawFlower(ctx, 180, H - 16, 5.5, '#ffe066', '#ff8787');
+      if (common.art && common.art.drawMeadowBackdrop) {
+        common.art.drawMeadowBackdrop(ctx, W, H, time, { horizonY: 485, showPath: false });
+      } else {
+        ctx.fillStyle = '#dff4ff'; ctx.fillRect(0, 0, W, H);
       }
     }
 
-    // 바구니를 든 귀여운 동물 친구 그리기 (1단계 액션용)
+    // 바구니를 든 이서 캐릭터 그리기 (1단계 액션용)
     function drawBasketCharacter(x, y) {
       if (basketInv > 0 && Math.floor(time * 16) % 2 === 0) return;
       ctx.save();
       ctx.translate(x, y);
 
-      // 뒤에 서 있는 동물 친구
-      if (common.art && common.getPetProgress) {
-        const pet = common.getPetProgress().current;
-        common.art.drawPet(ctx, pet.id, 0, -18, 0.95, time, 'happy');
+      // 뒤에 서 있는 이서 캐릭터
+      if (common.art && common.art.drawYiseo) {
+        common.art.drawYiseo(ctx, 0, -24, 0.86, time, false);
       }
 
       // 핑크 리본 바구니

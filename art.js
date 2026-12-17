@@ -1,488 +1,603 @@
-// 이서의 대모험 - 고퀄리티 파스텔 그래픽 & 귀여운 동물 친구들 모듈 (art.js)
+// 이서의 대모험 - 첨부 캐릭터 기반 비주얼, 동화 초원 테마, 8종 동물 & 악세사리 & 마법 알 그래픽 모듈 (art.js)
 (function (root) {
   'use strict';
 
-  // 포인트별 해금 동물 친구 목록
-  const PETS = [
-    { id: 'bunny', name: '아기 토끼', title: '새싹 탐험가', reqPoints: 0,   color: '#ff9ec4', accent: '#fff0f6' },
-    { id: 'chick', name: '노랑 병아리', title: '반짝 학습가', reqPoints: 50,  color: '#ffd43b', accent: '#fff9db' },
-    { id: 'cat',   name: '치즈 고양이', title: '똑똑 박사',   reqPoints: 150, color: '#ffa94d', accent: '#fff4e6' },
-    { id: 'bear',  name: '꿀벌 아기곰', title: '지혜 요정',   reqPoints: 300, color: '#c89d7c', accent: '#f8efe6' },
-    { id: 'fox',   name: '별빛 여우',   title: '전설 마스터', reqPoints: 500, color: '#ff8787', accent: '#fff5f5' }
+  // 첨부된 메인 캐릭터 이미지 프리로드
+  let heroImg = null;
+  let heroReady = false;
+  if (typeof Image !== 'undefined') {
+    heroImg = new Image();
+    heroImg.onload = () => { heroReady = true; };
+    heroImg.src = 'yiseo_hero.jpg';
+  }
+
+  // 부화 가능한 귀여운 동물 8종
+  const ANIMAL_SPECIES = [
+    { id: 'bunny', name: '아기 토끼',   emoji: '🐰', color: '#ff9ec4', desc: '깡총깡총 분홍 귀 토끼' },
+    { id: 'chick', name: '노랑 병아리', emoji: '🐥', color: '#ffd43b', desc: '삐약삐약 파닥이는 병아리' },
+    { id: 'cat',   name: '치즈 고양이', emoji: '🐱', color: '#ffa94d', desc: '야옹~ 애교쟁이 고양이' },
+    { id: 'bear',  name: '꿀벌 아기곰', emoji: '🐻', color: '#c89d7c', desc: '포근포근 달콤한 아기곰' },
+    { id: 'fox',   name: '별빛 여우',   emoji: '🦊', color: '#ff8787', desc: '반짝반짝 큰 귀 사막여우' },
+    { id: 'puppy', name: '복슬 강아지', emoji: '🐶', color: '#e6b88a', desc: '멍멍! 꼬리 흔드는 강아지' },
+    { id: 'panda', name: '동글 팬더',   emoji: '🐼', color: '#868e96', desc: '대나무 좋아하는 아기 팬더' },
+    { id: 'sheep', name: '구름 아기양', emoji: '🐑', color: '#a5d8ff', desc: '몽글몽글 솜사탕 아기양' }
   ];
 
-  function getPetProgress(points) {
-    const unlocked = PETS.filter(p => points >= p.reqPoints);
-    const current = unlocked[unlocked.length - 1] || PETS[0];
-    const next = PETS.find(p => points < p.reqPoints) || null;
-    return { current, next, unlocked };
-  }
+  // 포인트로 구매/장착 가능한 악세사리 6종
+  const ACCESSORIES = [
+    { id: 'crown',   name: '황금 왕관',   emoji: '👑', price: 30 },
+    { id: 'ribbon',  name: '핑크 리본',   emoji: '🎀', price: 30 },
+    { id: 'hat',     name: '마법 모자',   emoji: '🎩', price: 30 },
+    { id: 'glasses', name: '별 선글라스', emoji: '🕶️', price: 30 },
+    { id: 'flower',  name: '꽃 머리핀',   emoji: '🌸', price: 30 },
+    { id: 'scarf',   name: '무지개 목도리', emoji: '🧣', price: 30 }
+  ];
 
   function circle(ctx, x, y, r) {
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   }
-
   function ellipse(ctx, x, y, rx, ry, rot = 0) {
-    ctx.beginPath();
-    ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); ctx.fill();
   }
-
   function heart(ctx, x, y, s) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.beginPath();
+    ctx.save(); ctx.translate(x, y); ctx.beginPath();
     ctx.moveTo(0, -s * 0.2);
     ctx.bezierCurveTo(-s * 0.75, -s * 0.85, -s * 1.35, s * 0.15, 0, s * 0.95);
     ctx.bezierCurveTo(s * 1.35, s * 0.15, s * 0.75, -s * 0.85, 0, -s * 0.2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+    ctx.closePath(); ctx.fill(); ctx.restore();
   }
 
-  // 반짝이는 4각 별빛 (Sparkle)
-  function sparkle(ctx, x, y, r, color = '#fff9db', alpha = 1) {
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(x, y);
-    ctx.fillStyle = color;
+  function sparkle(ctx, x, y, r, color = '#fff3bf', alpha = 1) {
+    ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.moveTo(0, -r);
-    ctx.quadraticCurveTo(0, 0, r, 0);
-    ctx.quadraticCurveTo(0, 0, 0, r);
-    ctx.quadraticCurveTo(0, 0, -r, 0);
-    ctx.quadraticCurveTo(0, 0, 0, -r);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(0, -r); ctx.quadraticCurveTo(0, 0, r, 0);
+    ctx.quadraticCurveTo(0, 0, 0, r); ctx.quadraticCurveTo(0, 0, -r, 0);
+    ctx.quadraticCurveTo(0, 0, 0, -r); ctx.closePath(); ctx.fill();
     ctx.restore();
   }
 
-  // 몽글몽글 파스텔 구름
-  function drawCloud(ctx, x, y, s = 1, alpha = 0.85) {
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(x, y);
-    ctx.scale(s, s);
+  function drawCloud(ctx, x, y, s = 1, alpha = 0.9) {
+    ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.scale(s, s);
     ctx.fillStyle = '#ffffff';
-    circle(ctx, 0, 0, 18);
-    circle(ctx, -16, 4, 13);
-    circle(ctx, 16, 4, 14);
-    circle(ctx, -8, -8, 12);
-    circle(ctx, 9, -7, 13);
-    ctx.fillStyle = 'rgba(255, 220, 240, 0.35)';
+    circle(ctx, 0, 0, 18); circle(ctx, -16, 4, 13); circle(ctx, 16, 4, 14);
+    circle(ctx, -8, -8, 12); circle(ctx, 9, -7, 13);
+    ctx.fillStyle = 'rgba(180, 225, 255, 0.35)';
     ellipse(ctx, 0, 11, 24, 5);
     ctx.restore();
   }
 
-  // 파스텔 무지개 아치
-  function drawRainbow(ctx, cx, cy, radius, alpha = 0.32) {
-    const colors = ['#ff9ec4', '#ffc078', '#ffe066', '#8ce99a', '#74c0fc', '#b197fc'];
-    ctx.save();
-    ctx.globalAlpha = alpha;
+  function drawRainbow(ctx, cx, cy, radius, alpha = 0.26) {
+    const colors = ['#ff85c0', '#ffc078', '#ffe066', '#8ce99a', '#74c0fc', '#b197fc'];
+    ctx.save(); ctx.globalAlpha = alpha;
     colors.forEach((col, i) => {
       ctx.beginPath();
-      ctx.arc(cx, cy, radius - i * 7, Math.PI, Math.PI * 2);
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 7;
-      ctx.stroke();
+      ctx.arc(cx, cy, radius - i * 6.5, Math.PI, Math.PI * 2);
+      ctx.strokeStyle = col; ctx.lineWidth = 6.5; ctx.stroke();
     });
     ctx.restore();
   }
 
-  // 귀여운 꽃 한 송이
-  function drawFlower(ctx, x, y, r = 6, petalCol = '#ff9ec4', centerCol = '#ffe066') {
-    ctx.save();
-    ctx.translate(x, y);
+  function drawFlower(ctx, x, y, r = 6.5, petalCol = '#ff85c0', centerCol = '#ffe066') {
+    ctx.save(); ctx.translate(x, y);
     ctx.fillStyle = petalCol;
     for (let i = 0; i < 5; i++) {
       const a = (i * Math.PI * 2) / 5;
-      circle(ctx, Math.cos(a) * r * 0.75, Math.sin(a) * r * 0.75, r * 0.55);
+      circle(ctx, Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78, r * 0.56);
     }
     ctx.fillStyle = centerCol;
-    circle(ctx, 0, 0, r * 0.45);
+    circle(ctx, 0, 0, r * 0.46);
     ctx.restore();
   }
 
-  // 공통 귀여운 눈/볼터치/입
-  function drawCuteFace(ctx, yOff = 0, mood = 'normal', eyeGap = 7) {
-    // 눈
-    if (mood === 'happy') {
-      ctx.strokeStyle = '#3d2247';
-      ctx.lineWidth = 2.2;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(-eyeGap, yOff, 3.6, Math.PI * 1.12, Math.PI * 1.88);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(eyeGap, yOff, 3.6, Math.PI * 1.12, Math.PI * 1.88);
-      ctx.stroke();
-    } else if (mood === 'sad') {
-      ctx.fillStyle = '#3d2247';
-      ellipse(ctx, -eyeGap, yOff + 1, 3, 3.8);
-      ellipse(ctx, eyeGap, yOff + 1, 3, 3.8);
-      ctx.fillStyle = '#74c0fc';
-      circle(ctx, -eyeGap - 3, yOff + 5, 2.2);
-      circle(ctx, eyeGap + 3, yOff + 5, 2.2);
-    } else {
-      ctx.fillStyle = '#3d2247';
-      ellipse(ctx, -eyeGap, yOff, 3.4, 4.4);
-      ellipse(ctx, eyeGap, yOff, 3.4, 4.4);
-      ctx.fillStyle = '#ffffff';
-      circle(ctx, -eyeGap + 1.1, yOff - 1.5, 1.5);
-      circle(ctx, eyeGap + 1.1, yOff - 1.5, 1.5);
-      circle(ctx, -eyeGap - 1.0, yOff + 1.6, 0.75);
-      circle(ctx, eyeGap - 1.0, yOff + 1.6, 0.75);
-    }
-    // 볼터치
-    ctx.fillStyle = 'rgba(255, 120, 165, 0.55)';
-    ellipse(ctx, -eyeGap - 4.5, yOff + 4.5, 3.6, 2.1);
-    ellipse(ctx, eyeGap + 4.5, yOff + 4.5, 3.6, 2.1);
-
-    // 입
-    ctx.strokeStyle = '#9c3668';
-    ctx.lineWidth = 1.6;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    if (mood === 'sad') {
-      ctx.arc(0, yOff + 7.5, 2.6, Math.PI * 1.15, Math.PI * 1.85);
-    } else if (mood === 'happy') {
-      ctx.fillStyle = '#ff6b9d';
-      ctx.arc(0, yOff + 4.2, 3.2, 0, Math.PI);
-      ctx.fill();
-    } else {
-      ctx.arc(-1.8, yOff + 4.2, 2.0, 0.1 * Math.PI, 0.9 * Math.PI);
-      ctx.arc(1.8, yOff + 4.2, 2.0, 0.1 * Math.PI, 0.9 * Math.PI);
-    }
-    ctx.stroke();
+  // 첨부 이미지 속 보라/노랑-분홍 나비 애니메이션
+  function drawButterfly(ctx, x, y, t, sc = 1, variant = 'purple') {
+    ctx.save();
+    ctx.translate(x, y + Math.sin(t * 5) * 4);
+    ctx.scale(sc, sc);
+    const flap = 0.65 + Math.abs(Math.sin(t * 11)) * 0.45;
+    const c1 = variant === 'purple' ? '#b197fc' : '#ffe066';
+    const c2 = variant === 'purple' ? '#e599f7' : '#ff85c0';
+    ctx.fillStyle = c1;
+    ellipse(ctx, -8 * flap, -4, 9 * flap, 6.5, -0.4);
+    ellipse(ctx, 8 * flap, -4, 9 * flap, 6.5, 0.4);
+    ctx.fillStyle = c2;
+    ellipse(ctx, -6 * flap, 4, 6.5 * flap, 5, 0.35);
+    ellipse(ctx, 6 * flap, 4, 6.5 * flap, 5, -0.35);
+    ctx.fillStyle = '#5c3d7a';
+    ellipse(ctx, 0, 0, 2.2, 6.5);
+    ctx.restore();
   }
 
-  // 1. 아기 토끼 (bunny)
-  function drawBunny(ctx, x, y, sc = 1, t = 0, mood = 'normal') {
+  // 첨부 캐릭터 이미지 기반 화창한 초원 + 하늘 + 구름 + 돌길 + 꽃 + 나비 배경
+  function drawMeadowBackdrop(ctx, W, H, t, opts = {}) {
+    const horizonY = opts.horizonY || H * 0.66;
+    // 청명한 파란 하늘 그라데이션
+    const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+    sky.addColorStop(0, '#5bb8ff');
+    sky.addColorStop(0.55, '#a8e0ff');
+    sky.addColorStop(1, '#e3f7ff');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // 푹신한 구름들
+    drawCloud(ctx, ((t * 9) % (W + 100)) - 50, 72, 1.15, 0.92);
+    drawCloud(ctx, ((t * 6 + 220) % (W + 100)) - 50, 128, 0.85, 0.85);
+    drawCloud(ctx, ((t * 7 + 90) % (W + 100)) - 50, 182, 0.65, 0.72);
+
+    // 먼 산 실루엣 (민트빛 언덕)
+    ctx.fillStyle = '#82d9a8';
+    ctx.beginPath();
+    ctx.ellipse(W * 0.2, horizonY + 15, 160, 72, 0, 0, Math.PI * 2);
+    ctx.ellipse(W * 0.82, horizonY + 20, 175, 78, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 초록 초원
+    const grass = ctx.createLinearGradient(0, horizonY - 10, 0, H);
+    grass.addColorStop(0, '#a9e34b');
+    grass.addColorStop(0.5, '#82c91e');
+    grass.addColorStop(1, '#66a80f');
+    ctx.fillStyle = grass;
+    ctx.beginPath();
+    ctx.ellipse(W / 2, H + 40, W * 0.88, H - horizonY + 85, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 구불구불 돌길 (선택적)
+    if (opts.showPath) {
+      ctx.fillStyle = '#f1e4c3';
+      ctx.beginPath();
+      ctx.moveTo(W * 0.56, H);
+      ctx.quadraticCurveTo(W * 0.68, horizonY + 70, W * 0.52, horizonY + 12);
+      ctx.lineTo(W * 0.62, horizonY + 12);
+      ctx.quadraticCurveTo(W * 0.80, horizonY + 75, W * 0.76, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 초원 위 알록달록 꽃들
+    drawFlower(ctx, 32, H - 52, 9, '#ff8787', '#ffe066');
+    drawFlower(ctx, 68, H - 28, 6.5, '#b197fc', '#ffe066');
+    drawFlower(ctx, W - 36, H - 46, 8.5, '#ff85c0', '#ffe066');
+    drawFlower(ctx, W - 78, H - 22, 6, '#ffe066', '#ff8787');
+    drawFlower(ctx, W * 0.48, H - 18, 5.5, '#74c0fc', '#fff3bf');
+
+    // 나비 2마리 (첨부 이미지 시그니처!)
+    drawButterfly(ctx, 48 + Math.sin(t * 1.1) * 14, 150 + Math.cos(t * 1.7) * 10, t, 0.9, 'purple');
+    drawButterfly(ctx, W - 46 + Math.cos(t * 1.3) * 14, 132 + Math.sin(t * 1.5) * 10, t + 1.2, 0.9, 'warm');
+  }
+
+  // 첨부 이미지 원형 초상화 프레임 (허브/프로필용)
+  function drawYiseoPortrait(ctx, cx, cy, r, t = 0) {
     ctx.save();
-    const hop = Math.abs(Math.sin(t * 4.2)) * (mood === 'happy' ? 8 : 3.5);
-    ctx.translate(x, y - hop);
+    // 후광 반짝임
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    circle(ctx, cx, cy, r + 7 + Math.sin(t * 3.5) * 2);
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.save();
+    ctx.clip();
+    if (heroReady && heroImg) {
+      // 첨부 이미지의 얼굴+별 마법봉 영역을 정교하게 프레이밍
+      const sw = heroImg.width;
+      const sh = heroImg.height;
+      const cropSize = sw;
+      const cropY = Math.round((sh - cropSize) * 0.34);
+      ctx.drawImage(heroImg, 0, cropY, cropSize, cropSize, cx - r, cy - r, r * 2, r * 2);
+    } else {
+      ctx.fillStyle = '#a8e0ff';
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      drawYiseo(ctx, cx, cy + 6, r / 36, t);
+    }
+    ctx.restore();
+
+    // 황금 + 핑크 이중 테두리
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#ff85c0';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(cx, cy, r + 2.5, 0, Math.PI * 2); ctx.stroke();
+
+    // 반짝이 별
+    sparkle(ctx, cx - r * 0.82, cy - r * 0.6, 7, '#ffe066', 0.8 + Math.sin(t * 4) * 0.2);
+    sparkle(ctx, cx + r * 0.85, cy - r * 0.45, 6, '#fff3bf', 0.8 + Math.cos(t * 4.5) * 0.2);
+    ctx.restore();
+  }
+
+  // 인게임 캔버스 캐릭터: 첨부 이미지 속 이서 (갈색 양갈래 + 곰돌이 꽃무늬 상의 + 별 마법봉!)
+  function drawYiseo(ctx, x, y, sc = 1, t = 0, blink = false) {
+    if (blink) return;
+    ctx.save();
+    ctx.translate(x, y);
     ctx.scale(sc, sc);
 
     // 그림자
-    ctx.fillStyle = 'rgba(100, 60, 110, 0.14)';
-    ellipse(ctx, 0, 22 + hop * 0.5, 16, 5);
+    ctx.fillStyle = 'rgba(60, 40, 80, 0.14)';
+    ellipse(ctx, 0, 29, 16, 4.5);
 
-    // 쫑긋 귀
-    const earWig = Math.sin(t * 5) * 0.08;
-    ctx.save(); ctx.translate(-7, -15); ctx.rotate(-0.18 + earWig);
-    ctx.fillStyle = '#ffffff'; ellipse(ctx, 0, -10, 5.5, 13);
-    ctx.fillStyle = '#ffb3d1'; ellipse(ctx, 0, -10, 3, 9);
+    // 양갈래 머리 (진갈색 + 핑크 머리끈)
+    const hairSw = Math.sin(t * 5) * 0.08;
+    ctx.save(); ctx.translate(-14, -4); ctx.rotate(0.25 + hairSw);
+    ctx.fillStyle = '#4a3022'; ellipse(ctx, -4, 6, 5.5, 9.5);
+    ctx.fillStyle = '#ff6fa8'; ellipse(ctx, -1, 0, 3.2, 2);
     ctx.restore();
 
-    ctx.save(); ctx.translate(7, -15); ctx.rotate(0.18 - earWig);
-    ctx.fillStyle = '#ffffff'; ellipse(ctx, 0, -10, 5.5, 13);
-    ctx.fillStyle = '#ffb3d1'; ellipse(ctx, 0, -10, 3, 9);
+    ctx.save(); ctx.translate(14, -4); ctx.rotate(-0.25 - hairSw);
+    ctx.fillStyle = '#4a3022'; ellipse(ctx, 4, 6, 5.5, 9.5);
+    ctx.fillStyle = '#ff6fa8'; ellipse(ctx, 1, 0, 3.2, 2);
     ctx.restore();
 
-    // 몸통
-    ctx.fillStyle = '#fff5f9';
-    ellipse(ctx, 0, 11, 13, 11);
-    // 핑크 리본
-    ctx.fillStyle = '#ff6fa8';
-    heart(ctx, 0, 8, 5.5);
+    // 백팩 살짝 보이기
+    ctx.fillStyle = '#e8c39e';
+    ellipse(ctx, 11, 14, 7, 9);
+
+    // 몸통 (핑크 꽃무늬 상의 + 곰돌이 패치!)
+    ctx.fillStyle = '#ff85c0';
+    ctx.beginPath();
+    ctx.moveTo(-11, 6); ctx.lineTo(11, 6);
+    ctx.lineTo(14, 24); ctx.quadraticCurveTo(0, 27, -14, 24);
+    ctx.closePath(); ctx.fill();
+
+    // 꽃무늬 도트 장식
+    ctx.fillStyle = '#ffe066'; circle(ctx, -8, 13, 2.1); circle(ctx, 8, 19, 2.1);
+    ctx.fillStyle = '#74c0fc'; circle(ctx, 8, 12, 2.0); circle(ctx, -7, 20, 2.0);
+    ctx.fillStyle = '#ffffff'; circle(ctx, -3, 22, 1.8); circle(ctx, 4, 22, 1.8);
+
+    // 가슴 중앙 곰돌이 패치!
+    ctx.fillStyle = '#c89d7c';
+    circle(ctx, -3.5, 11.5, 2.3); circle(ctx, 3.5, 11.5, 2.3);
+    circle(ctx, 0, 14.5, 4.8);
+    ctx.fillStyle = '#fff4e6'; ellipse(ctx, 0, 16, 2.2, 1.6);
+    ctx.fillStyle = '#3d2215'; circle(ctx, -1.6, 13.8, 0.8); circle(ctx, 1.6, 13.8, 0.8);
+
+    // 백팩 어깨끈
+    ctx.strokeStyle = '#f3d19c'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(-7, 7); ctx.lineTo(-9, 21); ctx.moveTo(7, 7); ctx.lineTo(9, 21); ctx.stroke();
+
+    // 왼손(반짝이는 황금 별 마법봉!)
+    ctx.save();
+    ctx.translate(-17, 11);
+    ctx.rotate(-0.28 + Math.sin(t * 6) * 0.08);
+    ctx.strokeStyle = '#b07d4f'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 8); ctx.lineTo(0, -10); ctx.stroke();
+    // 별 마법봉 헤드
+    ctx.fillStyle = '#ff85c0';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 === 0 ? 9 : 4.5;
+      const a = (i * Math.PI) / 5 - Math.PI / 2;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rr, -14 + Math.sin(a) * rr);
+      else ctx.lineTo(Math.cos(a) * rr, -14 + Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffe066';
+    circle(ctx, 0, -14, 4.2);
+    sparkle(ctx, -7, -20, 4.5, '#fff3bf', 0.7 + Math.sin(t * 8) * 0.3);
+    ctx.restore();
 
     // 얼굴
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#ffd0e3';
-    ctx.lineWidth = 1.5;
-    circle(ctx, 0, -3, 15);
-    ctx.stroke();
+    ctx.fillStyle = '#ffe5d4';
+    circle(ctx, 0, -6, 15.5);
 
-    // 발
-    ctx.fillStyle = '#ffe3ef';
-    ellipse(ctx, -7, 20, 4.5, 3);
-    ellipse(ctx, 7, 20, 4.5, 3);
-
-    drawCuteFace(ctx, -3, mood, 6);
-    ctx.restore();
-  }
-
-  // 2. 노랑 병아리 (chick)
-  function drawChick(ctx, x, y, sc = 1, t = 0, mood = 'normal') {
-    ctx.save();
-    const hop = Math.abs(Math.sin(t * 5)) * (mood === 'happy' ? 9 : 3);
-    ctx.translate(x, y - hop);
-    ctx.scale(sc, sc);
-
-    ctx.fillStyle = 'rgba(100, 60, 110, 0.14)';
-    ellipse(ctx, 0, 20 + hop * 0.5, 15, 4.5);
-
-    // 머리 깃털
-    ctx.fillStyle = '#ffd43b';
-    ellipse(ctx, -2, -19, 3, 6, -0.3);
-    ellipse(ctx, 3, -18, 2.5, 5, 0.35);
-
-    // 파닥 날개
-    const flap = Math.sin(t * 14) * 0.3;
-    ctx.fillStyle = '#fcc419';
-    ellipse(ctx, -15, 2, 6, 4, -0.4 + flap);
-    ellipse(ctx, 15, 2, 6, 4, 0.4 - flap);
-
-    // 둥근 몸
-    ctx.fillStyle = '#ffe066';
-    ctx.strokeStyle = '#fab005';
-    ctx.lineWidth = 1.5;
-    ellipse(ctx, 0, 1, 16, 16.5);
-    ctx.stroke();
-
-    // 배 하이라이트
-    ctx.fillStyle = '#fff9db';
-    ellipse(ctx, 0, 7, 10, 8);
-
-    // 발
-    ctx.fillStyle = '#ff922b';
-    ellipse(ctx, -6, 18, 4, 2.5);
-    ellipse(ctx, 6, 18, 4, 2.5);
-
-    // 눈/볼터치
-    drawCuteFace(ctx, -3, mood, 6.2);
-
-    // 오렌지 부리
-    ctx.fillStyle = '#ff922b';
+    // 진갈색 앞머리 + 둥근 머리통
+    ctx.fillStyle = '#4a3022';
     ctx.beginPath();
-    ctx.moveTo(-3.5, 0); ctx.lineTo(3.5, 0); ctx.lineTo(0, 4.5); ctx.closePath();
+    ctx.arc(0, -8, 16.5, Math.PI * 0.98, Math.PI * 2.02);
+    ctx.lineTo(15, -10);
+    ctx.quadraticCurveTo(8, -14, 4, -10);
+    ctx.quadraticCurveTo(0, -15, -4, -10);
+    ctx.quadraticCurveTo(-9, -14, -15, -10);
+    ctx.closePath();
+    ctx.fill();
+
+    // 큰 갈색 눈
+    ctx.fillStyle = '#3b2114';
+    ellipse(ctx, -6, -4, 3.4, 4.4);
+    ellipse(ctx, 6, -4, 3.4, 4.4);
+    ctx.fillStyle = '#ffffff';
+    circle(ctx, -4.9, -5.6, 1.5);
+    circle(ctx, 7.1, -5.6, 1.5);
+    circle(ctx, -7.0, -2.5, 0.75);
+    circle(ctx, 5.0, -2.5, 0.75);
+
+    // 발그레한 볼
+    ctx.fillStyle = 'rgba(255, 120, 145, 0.48)';
+    ellipse(ctx, -10.5, 1, 3.5, 2.1);
+    ellipse(ctx, 10.5, 1, 3.5, 2.1);
+
+    // 환한 웃는 입
+    ctx.fillStyle = '#e64980';
+    ctx.beginPath();
+    ctx.arc(0, 1.2, 4.2, 0.08 * Math.PI, 0.92 * Math.PI);
+    ctx.closePath();
     ctx.fill();
 
     ctx.restore();
   }
 
-  // 3. 치즈 고양이 (cat)
-  function drawCat(ctx, x, y, sc = 1, t = 0, mood = 'normal') {
-    ctx.save();
-    const hop = Math.abs(Math.sin(t * 3.8)) * (mood === 'happy' ? 7 : 2.5);
-    ctx.translate(x, y - hop);
-    ctx.scale(sc, sc);
+  // 공통 귀여운 동물 얼굴
+  function drawCuteFace(ctx, yOff = 0, mood = 'normal', eyeGap = 6.5) {
+    if (mood === 'happy') {
+      ctx.strokeStyle = '#3d2247'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(-eyeGap, yOff, 3.5, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
+      ctx.beginPath(); ctx.arc(eyeGap, yOff, 3.5, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
+    } else if (mood === 'sad') {
+      ctx.fillStyle = '#3d2247';
+      ellipse(ctx, -eyeGap, yOff + 1, 3, 3.6); ellipse(ctx, eyeGap, yOff + 1, 3, 3.6);
+      ctx.fillStyle = '#74c0fc';
+      circle(ctx, -eyeGap - 3, yOff + 5, 2); circle(ctx, eyeGap + 3, yOff + 5, 2);
+    } else {
+      ctx.fillStyle = '#3d2247';
+      ellipse(ctx, -eyeGap, yOff, 3.3, 4.2); ellipse(ctx, eyeGap, yOff, 3.3, 4.2);
+      ctx.fillStyle = '#ffffff';
+      circle(ctx, -eyeGap + 1.1, yOff - 1.4, 1.45); circle(ctx, eyeGap + 1.1, yOff - 1.4, 1.45);
+    }
+    ctx.fillStyle = 'rgba(255, 120, 165, 0.52)';
+    ellipse(ctx, -eyeGap - 4.2, yOff + 4.3, 3.4, 2);
+    ellipse(ctx, eyeGap + 4.2, yOff + 4.3, 3.4, 2);
 
-    ctx.fillStyle = 'rgba(100, 60, 110, 0.14)';
-    ellipse(ctx, 0, 21 + hop * 0.5, 16, 5);
-
-    // 살랑 꼬리
-    ctx.strokeStyle = '#ffa94d';
-    ctx.lineWidth = 4.5;
-    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#9c3668'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(11, 13);
-    ctx.quadraticCurveTo(22, 6 + Math.sin(t * 6) * 5, 19, -3);
+    if (mood === 'happy') {
+      ctx.fillStyle = '#ff6b9d'; ctx.arc(0, yOff + 4, 3.1, 0, Math.PI); ctx.fill();
+    } else {
+      ctx.arc(-1.8, yOff + 4, 1.9, 0.1 * Math.PI, 0.9 * Math.PI);
+      ctx.arc(1.8, yOff + 4, 1.9, 0.1 * Math.PI, 0.9 * Math.PI);
+    }
     ctx.stroke();
+  }
 
-    // 뾰족 귀
-    ctx.fillStyle = '#ffb86c';
-    ctx.beginPath(); ctx.moveTo(-14, -8); ctx.lineTo(-12, -23); ctx.lineTo(-2, -14); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(14, -8); ctx.lineTo(12, -23); ctx.lineTo(2, -14); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#ffc9dc';
-    ctx.beginPath(); ctx.moveTo(-12, -10); ctx.lineTo(-10.5, -19); ctx.lineTo(-4.5, -13); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(12, -10); ctx.lineTo(10.5, -19); ctx.lineTo(4.5, -13); ctx.closePath(); ctx.fill();
+  // 동물 악세사리 렌더링 (동물 로컬 좌표계에서 호출)
+  function drawAccessory(ctx, accId) {
+    if (!accId) return;
+    ctx.save();
+    if (accId === 'crown') {
+      ctx.fillStyle = '#ffd43b';
+      ctx.strokeStyle = '#e67700'; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-9, -16); ctx.lineTo(-10, -26); ctx.lineTo(-4, -21);
+      ctx.lineTo(0, -28); ctx.lineTo(4, -21); ctx.lineTo(10, -26); ctx.lineTo(9, -16);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ff4d79'; circle(ctx, 0, -20, 2);
+    } else if (accId === 'ribbon') {
+      ctx.fillStyle = '#ff5fa8';
+      ellipse(ctx, -7, -18, 6, 4, -0.35);
+      ellipse(ctx, 7, -18, 6, 4, 0.35);
+      ctx.fillStyle = '#ff9ec4'; circle(ctx, 0, -18, 3);
+    } else if (accId === 'hat') {
+      ctx.fillStyle = '#7048e8';
+      ellipse(ctx, 0, -16, 15, 4);
+      ctx.beginPath(); ctx.moveTo(-9, -16); ctx.lineTo(0, -34); ctx.lineTo(9, -16); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffd43b'; circle(ctx, 0, -22, 2.6);
+    } else if (accId === 'glasses') {
+      ctx.fillStyle = '#343a40';
+      ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 1.5;
+      circle(ctx, -6.5, -3, 5.2); ctx.stroke();
+      circle(ctx, 6.5, -3, 5.2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-1.5, -3); ctx.lineTo(1.5, -3); ctx.stroke();
+    } else if (accId === 'flower') {
+      drawFlower(ctx, 10, -14, 5.5, '#ff85c0', '#ffe066');
+    } else if (accId === 'scarf') {
+      ctx.fillStyle = '#ff6b6b';
+      ellipse(ctx, 0, 7, 13, 3.8);
+      ctx.fillStyle = '#ffd43b';
+      ctx.fillRect(-5, 6, 3.5, 8);
+      ctx.fillStyle = '#4dabf7';
+      ctx.fillRect(2, 6, 3.5, 7);
+    }
+    ctx.restore();
+  }
 
-    // 몸통
-    ctx.fillStyle = '#ffd8a8';
-    ellipse(ctx, 0, 11, 13, 10);
-    ctx.fillStyle = '#fff4e6';
-    ellipse(ctx, 0, 12, 7.5, 6.5);
+  // 8종 동물 통합 그리기 (악세사리 지원!)
+  function drawPet(ctx, petId, x, y, sc = 1, t = 0, mood = 'normal', accessory = null) {
+    ctx.save();
+    const hop = Math.abs(Math.sin(t * 4.2)) * (mood === 'happy' ? 7.5 : 3);
+    ctx.translate(x, y - hop);
+    ctx.scale(sc, sc);
 
-    // 얼굴
-    ctx.fillStyle = '#ffc078';
-    ctx.strokeStyle = '#f76707';
-    ctx.lineWidth = 1.2;
-    ellipse(ctx, 0, -3, 16, 14);
-    ctx.stroke();
+    // 그림자
+    ctx.fillStyle = 'rgba(70, 50, 90, 0.14)';
+    ellipse(ctx, 0, 21 + hop * 0.5, 16, 4.8);
 
-    // 이마 줄무늬
-    ctx.fillStyle = '#e8590c';
-    ctx.fillRect(-1.5, -15, 3, 5);
-    ctx.fillRect(-6, -14, 2.5, 4);
-    ctx.fillRect(3.5, -14, 2.5, 4);
+    if (petId === 'chick') {
+      ctx.fillStyle = '#ffd43b'; ellipse(ctx, -2, -19, 3, 6, -0.3); ellipse(ctx, 3, -18, 2.5, 5, 0.35);
+      const flap = Math.sin(t * 14) * 0.3;
+      ctx.fillStyle = '#fcc419'; ellipse(ctx, -15, 2, 6, 4, -0.4 + flap); ellipse(ctx, 15, 2, 6, 4, 0.4 - flap);
+      ctx.fillStyle = '#ffe066'; ctx.strokeStyle = '#fab005'; ctx.lineWidth = 1.4;
+      ellipse(ctx, 0, 1, 16, 16.5); ctx.stroke();
+      ctx.fillStyle = '#fff9db'; ellipse(ctx, 0, 7, 10, 8);
+      ctx.fillStyle = '#ff922b'; ellipse(ctx, -6, 18, 4, 2.5); ellipse(ctx, 6, 18, 4, 2.5);
+      drawCuteFace(ctx, -3, mood, 6.2);
+      ctx.fillStyle = '#ff922b'; ctx.beginPath(); ctx.moveTo(-3.5, 0); ctx.lineTo(3.5, 0); ctx.lineTo(0, 4.5); ctx.closePath(); ctx.fill();
+    } else if (petId === 'cat') {
+      ctx.strokeStyle = '#ffa94d'; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(11, 13); ctx.quadraticCurveTo(22, 6 + Math.sin(t * 6) * 5, 19, -3); ctx.stroke();
+      ctx.fillStyle = '#ffb86c';
+      ctx.beginPath(); ctx.moveTo(-14, -8); ctx.lineTo(-12, -23); ctx.lineTo(-2, -14); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(14, -8); ctx.lineTo(12, -23); ctx.lineTo(2, -14); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffc9dc';
+      ctx.beginPath(); ctx.moveTo(-12, -10); ctx.lineTo(-10.5, -19); ctx.lineTo(-4.5, -13); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(12, -10); ctx.lineTo(10.5, -19); ctx.lineTo(4.5, -13); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffd8a8'; ellipse(ctx, 0, 11, 13, 10);
+      ctx.fillStyle = '#ffc078'; ctx.strokeStyle = '#f76707'; ctx.lineWidth = 1.2;
+      ellipse(ctx, 0, -3, 16, 14); ctx.stroke();
+      ctx.fillStyle = '#e8590c'; ctx.fillRect(-1.5, -15, 3, 5); ctx.fillRect(-6, -14, 2.5, 4); ctx.fillRect(3.5, -14, 2.5, 4);
+      drawCuteFace(ctx, -3, mood, 6.5);
+    } else if (petId === 'bear') {
+      ctx.fillStyle = '#c89d7c'; circle(ctx, -12, -14, 6.5); circle(ctx, 12, -14, 6.5);
+      ctx.fillStyle = '#f3d9c6'; circle(ctx, -12, -14, 3.6); circle(ctx, 12, -14, 3.6);
+      ctx.fillStyle = '#c89d7c'; ellipse(ctx, 0, 11, 14, 11);
+      ctx.fillStyle = '#ffe066'; ellipse(ctx, 0, 12, 9, 7);
+      ctx.fillStyle = '#d4a988'; ctx.strokeStyle = '#9c6e4e'; ctx.lineWidth = 1.3;
+      circle(ctx, 0, -3, 15.5); ctx.stroke();
+      ctx.fillStyle = '#fff4e6'; ellipse(ctx, 0, 1.5, 6.5, 5);
+      ctx.fillStyle = '#5c3a21'; ellipse(ctx, 0, -0.5, 2.6, 1.9);
+      drawCuteFace(ctx, -4, mood, 6.5);
+    } else if (petId === 'fox') {
+      ctx.fillStyle = '#ff922b'; ellipse(ctx, 14, 11, 9, 5, -0.4 + Math.sin(t * 5) * 0.15);
+      ctx.fillStyle = '#fff9db'; circle(ctx, 20, 8, 4.2);
+      ctx.fillStyle = '#ff8787'; ellipse(ctx, -13, -15, 7, 13, -0.55); ellipse(ctx, 13, -15, 7, 13, 0.55);
+      ctx.fillStyle = '#ffe3e3'; ellipse(ctx, -13, -15, 4, 9, -0.55); ellipse(ctx, 13, -15, 4, 9, 0.55);
+      ctx.fillStyle = '#ffa8a8'; ellipse(ctx, 0, 11, 12.5, 10);
+      ctx.fillStyle = '#ff8787'; ellipse(ctx, 0, -3, 15.5, 13);
+      ctx.fillStyle = '#fff5f5'; ellipse(ctx, -6, 2, 7, 6); ellipse(ctx, 6, 2, 7, 6);
+      drawCuteFace(ctx, -3, mood, 6.2);
+    } else if (petId === 'puppy') {
+      ctx.fillStyle = '#d9a773'; ellipse(ctx, -15, -4, 5.5, 10, 0.35); ellipse(ctx, 15, -4, 5.5, 10, -0.35);
+      ctx.fillStyle = '#f3d5b5'; ellipse(ctx, 0, 11, 13.5, 10.5);
+      ctx.fillStyle = '#ff6b6b'; ellipse(ctx, 0, 7, 10, 2.5);
+      ctx.fillStyle = '#fae1c3'; ctx.strokeStyle = '#c89d7c'; ctx.lineWidth = 1.3;
+      circle(ctx, 0, -3, 15); ctx.stroke();
+      ctx.fillStyle = '#5c3a21'; ellipse(ctx, 0, 0, 2.8, 2);
+      drawCuteFace(ctx, -4, mood, 6.2);
+    } else if (petId === 'panda') {
+      ctx.fillStyle = '#343a40'; circle(ctx, -12, -14, 6); circle(ctx, 12, -14, 6);
+      ctx.fillStyle = '#ffffff'; ellipse(ctx, 0, 11, 14, 11);
+      ctx.fillStyle = '#343a40'; ellipse(ctx, -11, 10, 4.5, 6); ellipse(ctx, 11, 10, 4.5, 6);
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#adb5bd'; ctx.lineWidth = 1.3;
+      circle(ctx, 0, -3, 15.5); ctx.stroke();
+      ctx.fillStyle = '#343a40'; ellipse(ctx, -6.5, -3, 5, 4, -0.25); ellipse(ctx, 6.5, -3, 5, 4, 0.25);
+      ctx.fillStyle = '#ffffff'; circle(ctx, -6, -3.8, 1.8); circle(ctx, 6, -3.8, 1.8);
+      ctx.fillStyle = '#343a40'; ellipse(ctx, 0, 1, 2.5, 1.8);
+    } else if (petId === 'sheep') {
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI * 2) / 8;
+        circle(ctx, Math.cos(a) * 12, 8 + Math.sin(a) * 8, 7.5);
+      }
+      ctx.fillStyle = '#ffe5d4'; ellipse(ctx, -14, -4, 5, 3, -0.3); ellipse(ctx, 14, -4, 5, 3, 0.3);
+      circle(ctx, 0, -3, 13.5);
+      ctx.fillStyle = '#ffffff'; circle(ctx, -5, -14, 6); circle(ctx, 0, -16, 6.5); circle(ctx, 5, -14, 6);
+      drawCuteFace(ctx, -3, mood, 5.5);
+    } else {
+      // 기본: 아기 토끼 (bunny)
+      const earWig = Math.sin(t * 5) * 0.08;
+      ctx.save(); ctx.translate(-7, -15); ctx.rotate(-0.18 + earWig);
+      ctx.fillStyle = '#ffffff'; ellipse(ctx, 0, -10, 5.5, 13);
+      ctx.fillStyle = '#ffb3d1'; ellipse(ctx, 0, -10, 3, 9);
+      ctx.restore();
+      ctx.save(); ctx.translate(7, -15); ctx.rotate(0.18 - earWig);
+      ctx.fillStyle = '#ffffff'; ellipse(ctx, 0, -10, 5.5, 13);
+      ctx.fillStyle = '#ffb3d1'; ellipse(ctx, 0, -10, 3, 9);
+      ctx.restore();
+      ctx.fillStyle = '#fff5f9'; ellipse(ctx, 0, 11, 13, 11);
+      ctx.fillStyle = '#ff6fa8'; heart(ctx, 0, 8, 5.5);
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#ffd0e3'; ctx.lineWidth = 1.5;
+      circle(ctx, 0, -3, 15); ctx.stroke();
+      ctx.fillStyle = '#ffe3ef'; ellipse(ctx, -7, 20, 4.5, 3); ellipse(ctx, 7, 20, 4.5, 3);
+      drawCuteFace(ctx, -3, mood, 6);
+    }
 
-    // 수염
-    ctx.strokeStyle = '#d9480f';
-    ctx.lineWidth = 1.1;
+    // 장착된 악세사리 표시!
+    if (accessory) drawAccessory(ctx, accessory);
+    ctx.restore();
+  }
+
+  // 신비한 알 그리기 (crackLevel: 0 ~ 3)
+  function drawEgg(ctx, x, y, sc = 1, t = 0, crackLevel = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(sc, sc);
+
+    // 그림자
+    ctx.fillStyle = 'rgba(70, 50, 90, 0.16)';
+    ellipse(ctx, 0, 30, 22, 6);
+
+    // 알 본체 (부드러운 크림-핑크 그라데이션)
+    const g = ctx.createRadialGradient(-8, -10, 4, 0, 0, 34);
+    g.addColorStop(0, '#fff9db');
+    g.addColorStop(0.6, '#ffe3f1');
+    g.addColorStop(1, '#ffc2e2');
+    ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.moveTo(-13, -1); ctx.lineTo(-20, -2.5);
-    ctx.moveTo(-13, 2); ctx.lineTo(-20, 3);
-    ctx.moveTo(13, -1); ctx.lineTo(20, -2.5);
-    ctx.moveTo(13, 2); ctx.lineTo(20, 3);
+    ctx.moveTo(0, -30);
+    ctx.bezierCurveTo(22, -28, 28, 4, 22, 22);
+    ctx.bezierCurveTo(16, 32, -16, 32, -22, 22);
+    ctx.bezierCurveTo(-28, 4, -22, -28, 0, -30);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#ff85c0';
+    ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    drawCuteFace(ctx, -3, mood, 6.5);
+    // 파스텔 물방울 무늬
+    ctx.fillStyle = 'rgba(116, 192, 252, 0.55)'; circle(ctx, -10, -4, 5.5);
+    ctx.fillStyle = 'rgba(255, 212, 59, 0.65)';  circle(ctx, 9, 4, 6);
+    ctx.fillStyle = 'rgba(177, 151, 252, 0.55)'; circle(ctx, -4, 15, 4.5);
+
+    // 광택
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    ellipse(ctx, -9, -15, 4.5, 8, 0.4);
+
+    // 금(균열) 연출
+    if (crackLevel >= 1) {
+      ctx.strokeStyle = '#5f3dc4';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-4, -14); ctx.lineTo(2, -6); ctx.lineTo(-5, 2);
+      if (crackLevel >= 2) {
+        ctx.lineTo(6, 9); ctx.lineTo(-2, 18);
+        ctx.moveTo(2, -6); ctx.lineTo(13, -10);
+      }
+      ctx.stroke();
+    }
+
+    // 반짝이
+    sparkle(ctx, 18, -22, 6, '#ffe066', 0.5 + Math.sin(t * 5) * 0.5);
     ctx.restore();
-  }
-
-  // 4. 꿀벌 아기곰 (bear)
-  function drawBear(ctx, x, y, sc = 1, t = 0, mood = 'normal') {
-    ctx.save();
-    const hop = Math.abs(Math.sin(t * 3.5)) * (mood === 'happy' ? 7 : 2.5);
-    ctx.translate(x, y - hop);
-    ctx.scale(sc, sc);
-
-    ctx.fillStyle = 'rgba(100, 60, 110, 0.14)';
-    ellipse(ctx, 0, 22 + hop * 0.5, 17, 5);
-
-    // 둥근 귀
-    ctx.fillStyle = '#c89d7c';
-    circle(ctx, -12, -14, 6.5);
-    circle(ctx, 12, -14, 6.5);
-    ctx.fillStyle = '#f3d9c6';
-    circle(ctx, -12, -14, 3.6);
-    circle(ctx, 12, -14, 3.6);
-
-    // 몸통
-    ctx.fillStyle = '#c89d7c';
-    ellipse(ctx, 0, 11, 14, 11);
-    ctx.fillStyle = '#ffe066'; // 꿀벌 줄무늬 조끼
-    ellipse(ctx, 0, 12, 9, 7);
-
-    // 얼굴
-    ctx.fillStyle = '#d4a988';
-    ctx.strokeStyle = '#9c6e4e';
-    ctx.lineWidth = 1.3;
-    circle(ctx, 0, -3, 15.5);
-    ctx.stroke();
-
-    // 주둥이
-    ctx.fillStyle = '#fff4e6';
-    ellipse(ctx, 0, 1.5, 6.5, 5);
-    ctx.fillStyle = '#5c3a21';
-    ellipse(ctx, 0, -0.5, 2.6, 1.9);
-
-    drawCuteFace(ctx, -4, mood, 6.5);
-    ctx.restore();
-  }
-
-  // 5. 별빛 사막여우 (fox)
-  function drawFox(ctx, x, y, sc = 1, t = 0, mood = 'normal') {
-    ctx.save();
-    const hop = Math.abs(Math.sin(t * 4.5)) * (mood === 'happy' ? 8 : 3);
-    ctx.translate(x, y - hop);
-    ctx.scale(sc, sc);
-
-    ctx.fillStyle = 'rgba(100, 60, 110, 0.14)';
-    ellipse(ctx, 0, 21 + hop * 0.5, 16, 5);
-
-    // 풍성한 꼬리
-    ctx.fillStyle = '#ff922b';
-    ellipse(ctx, 14, 11, 9, 5, -0.4 + Math.sin(t * 5) * 0.15);
-    ctx.fillStyle = '#fff9db';
-    circle(ctx, 20, 8, 4.2);
-
-    // 큰 사막여우 귀
-    ctx.fillStyle = '#ff8787';
-    ellipse(ctx, -13, -15, 7, 13, -0.55);
-    ellipse(ctx, 13, -15, 7, 13, 0.55);
-    ctx.fillStyle = '#ffe3e3';
-    ellipse(ctx, -13, -15, 4, 9, -0.55);
-    ellipse(ctx, 13, -15, 4, 9, 0.55);
-
-    // 몸통
-    ctx.fillStyle = '#ffa8a8';
-    ellipse(ctx, 0, 11, 12.5, 10);
-    ctx.fillStyle = '#ffffff';
-    ellipse(ctx, 0, 12, 7.5, 7);
-
-    // 얼굴
-    ctx.fillStyle = '#ff8787';
-    ellipse(ctx, 0, -3, 15.5, 13);
-    ctx.fillStyle = '#fff5f5';
-    ellipse(ctx, -6, 2, 7, 6);
-    ellipse(ctx, 6, 2, 7, 6);
-
-    // 별빛 왕관 장식
-    sparkle(ctx, 0, -17, 6, '#ffe066', 1);
-
-    drawCuteFace(ctx, -3, mood, 6.2);
-    ctx.restore();
-  }
-
-  function drawPet(ctx, petId, x, y, sc = 1, t = 0, mood = 'normal') {
-    if (petId === 'chick') return drawChick(ctx, x, y, sc, t, mood);
-    if (petId === 'cat')   return drawCat(ctx, x, y, sc, t, mood);
-    if (petId === 'bear')  return drawBear(ctx, x, y, sc, t, mood);
-    if (petId === 'fox')   return drawFox(ctx, x, y, sc, t, mood);
-    return drawBunny(ctx, x, y, sc, t, mood);
   }
 
   // 귀여운 과일/별사탕 아이템 (한자 모험 액션 게임용)
   function drawCatchItem(ctx, type, x, y, r, t) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(Math.sin(t * 4) * 0.15);
-
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 4) * 0.15);
     if (type === 'berry') {
-      // 딸기
       ctx.fillStyle = '#ff4d79';
-      ctx.beginPath();
-      ctx.moveTo(0, r);
+      ctx.beginPath(); ctx.moveTo(0, r);
       ctx.bezierCurveTo(-r * 1.1, r * 0.2, -r * 0.9, -r * 0.8, 0, -r * 0.65);
-      ctx.bezierCurveTo(r * 0.9, -r * 0.8, r * 1.1, r * 0.2, 0, r);
-      ctx.fill();
-      // 꼭지
-      ctx.fillStyle = '#51cf66';
-      ellipse(ctx, -4, -r * 0.65, 5, 2.5, -0.3);
-      ellipse(ctx, 4, -r * 0.65, 5, 2.5, 0.3);
-      // 씨앗
-      ctx.fillStyle = '#fff3bf';
-      circle(ctx, -3, -1, 1.3); circle(ctx, 3, -1, 1.3); circle(ctx, 0, 4, 1.3);
+      ctx.bezierCurveTo(r * 0.9, -r * 0.8, r * 1.1, r * 0.2, 0, r); ctx.fill();
+      ctx.fillStyle = '#51cf66'; ellipse(ctx, -4, -r * 0.65, 5, 2.5, -0.3); ellipse(ctx, 4, -r * 0.65, 5, 2.5, 0.3);
+      ctx.fillStyle = '#fff3bf'; circle(ctx, -3, -1, 1.3); circle(ctx, 3, -1, 1.3); circle(ctx, 0, 4, 1.3);
     } else if (type === 'peach') {
-      // 복숭아
-      ctx.fillStyle = '#ff9ec4';
-      circle(ctx, -3, 1, r * 0.72);
-      circle(ctx, 3, 1, r * 0.72);
-      ctx.fillStyle = '#ffc9dc';
-      circle(ctx, -3, -2, r * 0.35);
-      ctx.fillStyle = '#69db7c';
-      ellipse(ctx, 5, -r * 0.7, 5, 3, -0.5);
+      ctx.fillStyle = '#ff9ec4'; circle(ctx, -3, 1, r * 0.72); circle(ctx, 3, 1, r * 0.72);
+      ctx.fillStyle = '#ffc9dc'; circle(ctx, -3, -2, r * 0.35);
+      ctx.fillStyle = '#69db7c'; ellipse(ctx, 5, -r * 0.7, 5, 3, -0.5);
     } else if (type === 'candy') {
-      // 별사탕
-      ctx.fillStyle = '#ffd43b';
-      ctx.beginPath();
+      ctx.fillStyle = '#ffd43b'; ctx.beginPath();
       for (let i = 0; i < 10; i++) {
         const rr = i % 2 === 0 ? r : r * 0.5;
         const a = (i * Math.PI) / 5 - Math.PI / 2;
         if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
         else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
       }
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#fff9db';
-      circle(ctx, -2, -2, r * 0.28);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff9db'; circle(ctx, -2, -2, r * 0.28);
     } else {
-      // 피해야 할 심술 먹구름!
       ctx.fillStyle = '#5c4d7d';
-      circle(ctx, 0, 0, r * 0.72);
-      circle(ctx, -r * 0.55, 2, r * 0.52);
-      circle(ctx, r * 0.55, 2, r * 0.52);
-      // 화난 눈
-      ctx.fillStyle = '#ffffff';
-      circle(ctx, -4, -1, 3); circle(ctx, 4, -1, 3);
-      ctx.fillStyle = '#ff4d4f';
-      circle(ctx, -4, 0, 1.5); circle(ctx, 4, 0, 1.5);
-      ctx.strokeStyle = '#ffd43b';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, r * 0.5); ctx.lineTo(-3, r * 0.95); ctx.lineTo(2, r * 0.95); ctx.lineTo(-1, r * 1.3);
-      ctx.stroke();
+      circle(ctx, 0, 0, r * 0.72); circle(ctx, -r * 0.55, 2, r * 0.52); circle(ctx, r * 0.55, 2, r * 0.52);
+      ctx.fillStyle = '#ffffff'; circle(ctx, -4, -1, 3); circle(ctx, 4, -1, 3);
+      ctx.fillStyle = '#ff4d4f'; circle(ctx, -4, 0, 1.5); circle(ctx, 4, 0, 1.5);
+      ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, r * 0.5); ctx.lineTo(-3, r * 0.95); ctx.lineTo(2, r * 0.95); ctx.lineTo(-1, r * 1.3); ctx.stroke();
     }
     ctx.restore();
   }
 
   const api = {
-    PETS,
-    getPetProgress,
+    ANIMAL_SPECIES,
+    ACCESSORIES,
     sparkle,
     drawCloud,
     drawRainbow,
     drawFlower,
-    drawBunny,
-    drawChick,
-    drawCat,
-    drawBear,
-    drawFox,
+    drawButterfly,
+    drawMeadowBackdrop,
+    drawYiseoPortrait,
+    drawYiseo,
     drawPet,
+    drawAccessory,
+    drawEgg,
     drawCatchItem
   };
 

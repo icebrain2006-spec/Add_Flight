@@ -200,52 +200,10 @@
       circle(-16, -9, 4);
       circle(16, -9, 4);
 
-      // 탑승한 탐험가 캐릭터
-      ctx.save();
-      ctx.translate(0, -18);
-      ctx.scale(0.9, 0.9);
-
-      // 머리 날개/장식
-      ctx.fillStyle = '#ff5fa8';
-      heart(-10, -12, 10);
-      heart(10, -12, 10);
-
-      // 얼굴
-      ctx.fillStyle = '#ffe9f0';
-      circle(0, 0, 13);
-
-      // 앞머리
-      ctx.fillStyle = '#ff5fa8';
-      ctx.beginPath();
-      ctx.arc(0, -2, 13, Math.PI * 1.05, Math.PI * 1.95);
-      ctx.quadraticCurveTo(0, -6, -13, -3);
-      ctx.fill();
-
-      // 보석 하트
-      ctx.fillStyle = '#ffd34d';
-      heart(1, -19, 7);
-
-      // 눈
-      ctx.fillStyle = '#4a2350';
-      ellipse(-5, 1, 3, 4);
-      ellipse(5, 1, 3, 4);
-      ctx.fillStyle = '#fff';
-      circle(-4, 0, 1.3);
-      circle(6, 0, 1.3);
-
-      // 볼터치
-      ctx.fillStyle = 'rgba(255,110,160,0.55)';
-      ellipse(-8, 5, 2.5, 1.5);
-      ellipse(8, 5, 2.5, 1.5);
-
-      // 입
-      ctx.strokeStyle = '#c2306a';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(0, 4, 2, 0.2 * Math.PI, 0.8 * Math.PI);
-      ctx.stroke();
-
-      ctx.restore();
+      // 탑승한 이서 캐릭터 (첨부 캐릭터!)
+      if (common.art && common.art.drawYiseo) {
+        common.art.drawYiseo(ctx, 0, -22, 0.78, t, false);
+      }
 
       // 작은 배기구 연기 효과
       if (Math.random() < 0.3) {
@@ -570,14 +528,10 @@
 
       // 타이틀 화면 (레벨 선택 불가, 현재 레벨 고정!)
       if (state === 'title') {
-        const bg = ctx.createLinearGradient(0, 0, 0, H);
-        bg.addColorStop(0, '#e5dbff'); bg.addColorStop(0.55, '#fff0f6'); bg.addColorStop(1, '#d3f9d8');
-        ctx.fillStyle = bg;
-        ctx.fillRect(0, 0, W, H);
-
-        if (common.art) {
-          common.art.drawRainbow(ctx, W / 2, 230, 190, 0.25);
-          common.art.drawCloud(ctx, ((time * 12) % (W + 80)) - 40, 88, 0.85, 0.8);
+        if (common.art && common.art.drawMeadowBackdrop) {
+          common.art.drawMeadowBackdrop(ctx, W, H, time, { horizonY: 470, showPath: true });
+        } else {
+          ctx.fillStyle = '#dff4ff'; ctx.fillRect(0, 0, W, H);
         }
 
         // 상단 홈 버튼 & 보유 포인트
