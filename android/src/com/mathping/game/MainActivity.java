@@ -23,7 +23,7 @@ import android.util.Log;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 
-// 하츄핑 공부 대모험 하이브리드 WebView 래퍼
+// 이서의 대모험 하이브리드 WebView 래퍼
 // 1) 온라인 & 원격 URL(assets/www/remote_url.txt) 설정 시 -> 최신 웹 버전을 자동 로드 (APK 재설치 불필요!)
 // 2) 오프라인 또는 원격 접속 실패 시 -> 내장된 로컬 assets/www/index.html 로 즉시 자동 폴백
 @SuppressWarnings({"rawtypes", "deprecation"})

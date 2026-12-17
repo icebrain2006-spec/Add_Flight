@@ -1,4 +1,4 @@
-// 숫자핑 (수학 슈팅 & 덧셈·뺄셈 대모험 모듈)
+// 숫자 모험 (수학 슈팅 & 덧셈·뺄셈 대모험 모듈)
 (function (root) {
   'use strict';
 
@@ -441,7 +441,7 @@
       rrect(W - 108, 14, 96, 32, 12); ctx.fill();
       text(`⭐ ${pts} P`, W - 60, 30, 14, '#d9480f', 'center', null);
 
-      text('숫자핑', W / 2, 88, 52, '#fff', 'center', '#c2255c');
+      text('숫자 모험', W / 2, 88, 48, '#fff', 'center', '#c2255c');
       text('덧셈·뺄셈 슈팅 대모험 🚀', W / 2, 138, 22, '#fff8b0', 'center', '#8a5cd6');
       drawPlayer(W / 2, 222 + Math.sin(time * 2.5) * 8, time, false);
 

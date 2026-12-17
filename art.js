@@ -1,4 +1,4 @@
-// 하츄핑 공부 대모험 - 고퀄리티 파스텔 그래픽 & 귀여운 동물 친구들 모듈 (art.js)
+// 이서의 대모험 - 고퀄리티 파스텔 그래픽 & 귀여운 동물 친구들 모듈 (art.js)
 (function (root) {
   'use strict';
 
@@ -406,7 +406,7 @@
     return drawBunny(ctx, x, y, sc, t, mood);
   }
 
-  // 귀여운 과일/별사탕 아이템 (한자핑 액션 게임용)
+  // 귀여운 과일/별사탕 아이템 (한자 모험 액션 게임용)
   function drawCatchItem(ctx, type, x, y, r, t) {
     ctx.save();
     ctx.translate(x, y);

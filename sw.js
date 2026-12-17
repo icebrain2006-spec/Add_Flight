@@ -1,5 +1,5 @@
 // 자동 업데이트 지원(Network-First) + 오프라인 실행용 서비스 워커
-const CACHE = 'hatchuping-study-v2.0.0';
+const CACHE = 'yiseo-adventure-v2.1.0';
 const FILES = [
   './',
   './index.html',

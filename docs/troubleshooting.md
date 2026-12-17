@@ -129,3 +129,12 @@
 - **검증**:
   - 단위 테스트 3종(`quiz.test.js`, `words.test.js`, `hanja.test.js`) 및 종합 E2E 테스트(`scratch/test_v2_complete.js`) 100% 통과.
   - 스크린샷 시각 검증 및 `dist/MathPing-2.0.0.apk` 서명 빌드 완료.
+
+## 2026-12-17 '이서의 대모험' 리브랜딩 및 3D 스타일 앱 아이콘 교체 (v2.1.0)
+- **사용자 요구사항**:
+  1. '하츄핑' 문구를 완전히 제거하고 **'이서의 대모험'**으로 변경.
+  2. 기존 2D 컨셉을 버리고 3D 입체감이 가미된 새로운 앱 아이콘 제작 및 적용.
+- **조치**:
+  - 전 소스(`index.html`, `manifest.webmanifest`, `game.js`, `art.js`, `math_game.js`, `racing_game.js`, `hanja_game.js`, `AndroidManifest.xml`, `MainActivity.java`, `sw.js`, `serve-local.ps1`)에서 `하츄핑` 문구 완전 제거 및 **`이서의 대모험`**(과목명: 숫자 모험 · 영어 레이싱 · 한자 모험)으로 통일.
+  - 3D 동화 스타일의 새 아이콘(민트 베레모 탐험가 소녀 + 황금 별을 안은 3D 아기 토끼 + 무지개·구름)을 생성하고 PWA(`icon-192.png`, `icon-512.png`) 및 Android 5종 해상도(`mipmap-mdpi`~`xxxhdpi/ic_launcher.png`)에 일괄 적용.
+  - `dist/MathPing-2.1.0.apk` 빌드 및 GitHub Pages 자동 배포 완료.

@@ -1,4 +1,4 @@
-// 하츄핑 공부 대모험 - 랜덤 순환 미션 & 포인트 & 동물 친구 통합 허브 (v2.0.0)
+// 이서의 대모험 - 랜덤 순환 미션 & 포인트 & 동물 친구 통합 허브 (v2.1.0)
 (() => {
   'use strict';
 
@@ -36,9 +36,9 @@
 
   const MODES = ['math', 'racing', 'hanja'];
   const MODE_META = {
-    math:   { icon: '🚀', name: '숫자핑', title: '숫자핑 (수학 슈팅)', desc: '비행기 슈팅 + 덧셈·뺄셈 퀴즈', color: '#ff6fa8', stroke: '#c2255c' },
-    racing: { icon: '🏎️', name: '영어핑', title: '영어핑 (단어 레이싱)', desc: '꽃길 레이싱 + 영단어 맞추기', color: '#845ef7', stroke: '#5f3dc4' },
-    hanja:  { icon: '📜', name: '한자핑', title: '한자핑 (숲속 보물찾기)', desc: '과일 잡기 게임 + 8급·7급 한자', color: '#20c997', stroke: '#099268' }
+    math:   { icon: '🚀', name: '숫자 모험', title: '숫자 모험 (수학 슈팅)', desc: '비행기 슈팅 + 덧셈·뺄셈 퀴즈', color: '#ff6fa8', stroke: '#c2255c' },
+    racing: { icon: '🏎️', name: '영어 레이싱', title: '영어 레이싱 (단어 경주)', desc: '꽃길 레이싱 + 영단어 맞추기', color: '#845ef7', stroke: '#5f3dc4' },
+    hanja:  { icon: '📜', name: '한자 모험', title: '한자 모험 (숲속 보물찾기)', desc: '과일 잡기 게임 + 8급·7급 한자', color: '#20c997', stroke: '#099268' }
   };
 
   const HUB_SAVE_KEY = 'hatchuping_hub_v2';
@@ -401,7 +401,7 @@
     return false;
   }
 
-  // ---------- 허브 화면 하츄핑 캐릭터 드로잉 ----------
+  // ---------- 허브 화면 탐험가 이서 캐릭터 드로잉 ----------
   function drawHubMascot(cx, cy, t) {
     ctx.save();
     ctx.translate(cx, cy);
@@ -515,7 +515,7 @@
     ctx.stroke();
 
     // 왼쪽: 타이틀 & 현재 칭호
-    text('하츄핑 공부 대모험 ✨', 30, 34, 16, '#d63384', 'left', null, 800);
+    text('이서의 대모험 ✨', 30, 34, 17, '#d63384', 'left', null, 800);
     text(`🏅 ${petProg.current.title} (${petProg.current.name})`, 30, 54, 12, '#7048e8', 'left', null, 700);
 
     // 오른쪽: 포인트 배지
@@ -625,7 +625,7 @@
 
     // 하단 오늘 포인트 & 안내
     text(`오늘 모은 포인트: ⭐ ${hubSave.todayPoints} P  |  클리어한 미션: ${hubSave.clearedMissions}회`, W / 2, 582, 12, '#5c3d7a', 'center', '#fff', 700);
-    text('v2.0.0 · 문제를 맞혀야 포인트가 쌓여요!', W / 2, 610, 11, '#495057', 'center');
+    text('v2.1.0 · 문제를 맞혀야 포인트가 쌓여요!', W / 2, 610, 11, '#495057', 'center');
   }
 
   // 플로팅 포인트 & 새 동물 친구 배너 오버레이

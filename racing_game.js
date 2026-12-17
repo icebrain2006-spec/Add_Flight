@@ -1,4 +1,4 @@
-// 영어핑 (단어 레이싱 & 영단어 공부 대모험 모듈)
+// 영어 레이싱 (단어 레이싱 & 영단어 공부 대모험 모듈)
 (function (root) {
   'use strict';
 
@@ -173,7 +173,7 @@
       }
     }
 
-    // 하츄핑 카트 그리기
+    // 탐험가 카트 그리기
     function drawCart(x, y, t) {
       ctx.save();
       ctx.translate(x, y);
@@ -200,7 +200,7 @@
       circle(-16, -9, 4);
       circle(16, -9, 4);
 
-      // 탑승한 하츄핑 캐릭터
+      // 탑승한 탐험가 캐릭터
       ctx.save();
       ctx.translate(0, -18);
       ctx.scale(0.9, 0.9);
@@ -594,7 +594,7 @@
           common.art.drawPet(ctx, pet.id, 72, 175, 0.9, time, 'happy');
           common.art.drawPet(ctx, 'cat', 288, 175, 0.85, time + 0.8, 'normal');
         }
-        text('🏎️ 영어핑 레이싱', W / 2, 222, 31, '#7048e8', 'center', '#fff', 800);
+        text('🏎️ 영어 레이싱', W / 2, 222, 31, '#7048e8', 'center', '#fff', 800);
         text('꽃길을 달리며 영단어를 맞혀요!', W / 2, 254, 14, '#5f3dc4', 'center', null, 700);
 
         // 현재 레벨 고정 카드 (레벨 선택 불가)
