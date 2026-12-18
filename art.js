@@ -2,13 +2,19 @@
 (function (root) {
   'use strict';
 
-  // 첨부된 메인 캐릭터 이미지 프리로드
+  // 첨부된 메인 캐릭터 이미지 & 투명 배경 스프라이트 프리로드
   let heroImg = null;
   let heroReady = false;
+  let spriteImg = null;
+  let spriteReady = false;
   if (typeof Image !== 'undefined') {
     heroImg = new Image();
     heroImg.onload = () => { heroReady = true; };
     heroImg.src = 'yiseo_hero.jpg';
+
+    spriteImg = new Image();
+    spriteImg.onload = () => { spriteReady = true; };
+    spriteImg.src = 'yiseo_sprite.png';
   }
 
   // 부화 가능한 귀여운 동물 8종
@@ -219,9 +225,85 @@
     ctx.restore();
   }
 
-  // 인게임 캔버스 캐릭터: 첨부 이미지 속 이서 (갈색 양갈래 + 곰돌이 꽃무늬 상의 + 별 마법봉!)
-  function drawYiseo(ctx, x, y, sc = 1, t = 0, blink = false) {
+  // 인게임 캔버스 캐릭터: 메인 페이지 이서 그림 스프라이트 + 생동감 있는 애니메이션!
+  // opts: { facing: 1|-1, walking: bool, action: null|'magic'|'dance', actionP: 0..1 }
+  function drawYiseo(ctx, x, y, sc = 1, t = 0, blink = false, opts = {}) {
     if (blink) return;
+    if (spriteReady && spriteImg) {
+      ctx.save();
+      const facing = opts.facing || 1;
+      const walking = !!opts.walking;
+      const action = opts.action || null;
+      const p = opts.actionP || 0; // 0 -> 1 진행률
+
+      // 1) 동작별 바운스 / 회전 / 신축 계산
+      let hopY = 0;
+      let sx = 1;
+      let sy = 1;
+      let rot = Math.sin(t * 2.4) * 0.035;
+
+      // 평상시 부드러운 호흡
+      const breath = Math.sin(t * 3.4) * 0.03;
+      sx = 1 - breath * 0.6;
+      sy = 1 + breath;
+
+      if (walking) {
+        hopY = Math.abs(Math.sin(t * 8.5)) * 7;
+        rot = Math.sin(t * 8.5) * 0.065;
+      }
+
+      if (action === 'magic') {
+        // 동작 1: ✨ 별 마법봉 팡팡! (점프 + 신나게 흔들기 + 황금 마법 오라)
+        hopY = Math.sin(p * Math.PI) * 20;
+        rot = Math.sin(p * Math.PI * 6) * 0.14;
+        const pulse = 1 + Math.sin(p * Math.PI) * 0.12;
+        sx *= pulse; sy *= pulse;
+      } else if (action === 'dance') {
+        // 동작 2: 💃 빙글빙글 댄스 점프! (하이 점프 + 360도 스핀)
+        hopY = Math.sin(p * Math.PI) * 34;
+        const spin = Math.cos(p * Math.PI * 2);
+        sx *= (Math.abs(spin) < 0.18 ? (spin >= 0 ? 0.18 : -0.18) : spin);
+        sy *= (1 + Math.sin(p * Math.PI) * 0.08);
+      }
+
+      // 그림자 (높이 뛸수록 작고 연해짐)
+      const shadowSc = Math.max(0.55, 1 - hopY / 70);
+      ctx.fillStyle = `rgba(60, 40, 80, ${0.18 * shadowSc})`;
+      ellipse(ctx, x, y + 30 * sc, 20 * sc * shadowSc, 5.5 * sc * shadowSc);
+
+      // 마법 동작 시 황금 오라 링
+      if (action === 'magic') {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 212, 59, ${1 - p})`;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(x, y - hopY, (24 + p * 38) * sc, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 스프라이트 본체 (발 기준 피벗으로 자연스러운 바운스/호흡)
+      ctx.translate(x, y - hopY);
+      ctx.rotate(rot);
+      ctx.scale(sc * facing * sx, sc * sy);
+
+      const drawH = 74;
+      const drawW = drawH * (spriteImg.width / Math.max(1, spriteImg.height));
+      ctx.drawImage(spriteImg, -drawW / 2, -drawH * 0.56, drawW, drawH);
+
+      // 별 마법봉 끝 반짝이 효과 (항상 은은하게, 마법 동작 시 크게!)
+      const spR = action === 'magic' ? 11 : (5 + Math.sin(t * 7) * 2);
+      sparkle(ctx, -drawW * 0.36, -drawH * 0.04, spR, '#fff3bf', 0.85);
+      if (action === 'magic') {
+        sparkle(ctx, -drawW * 0.44, -drawH * 0.18, 7, '#ff85c0', 0.9);
+        sparkle(ctx, drawW * 0.25, -drawH * 0.35, 7, '#ffe066', 0.9);
+      }
+
+      ctx.restore();
+      return;
+    }
+
+    // 스프라이트 로딩 전 폴백 벡터 캐릭터
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(sc, sc);
@@ -403,16 +485,36 @@
     ctx.restore();
   }
 
-  // 8종 동물 통합 그리기 (악세사리 지원!)
-  function drawPet(ctx, petId, x, y, sc = 1, t = 0, mood = 'normal', accessory = null) {
+  // 8종 동물 통합 그리기 (악세사리 + 터치 동작 'spin' / 'wiggle' 지원!)
+  function drawPet(ctx, petId, x, y, sc = 1, t = 0, mood = 'normal', accessory = null, actionOpts = null) {
     ctx.save();
-    const hop = Math.abs(Math.sin(t * 4.2)) * (mood === 'happy' ? 7.5 : 3);
-    ctx.translate(x, y - hop);
-    ctx.scale(sc, sc);
+    let hop = Math.abs(Math.sin(t * 4.2)) * (mood === 'happy' ? 7.5 : 3);
+    let rot = 0;
+    let sx = 1, sy = 1;
 
-    // 그림자
-    ctx.fillStyle = 'rgba(70, 50, 90, 0.14)';
-    ellipse(ctx, 0, 21 + hop * 0.5, 16, 4.8);
+    if (actionOpts && actionOpts.action) {
+      const p = actionOpts.actionP || 0;
+      if (actionOpts.action === 'spin') {
+        // 동작 1: 🦘 깡총 하이 점프 + 공중 한 바퀴 스핀!
+        hop = Math.sin(p * Math.PI) * 34;
+        rot = p * Math.PI * 2;
+      } else if (actionOpts.action === 'wiggle') {
+        // 동작 2: 🥰 부비부비 씰룩 애교 댄스!
+        hop = Math.abs(Math.sin(p * Math.PI * 3)) * 8;
+        rot = Math.sin(p * Math.PI * 6) * 0.24;
+        sx = 1 + Math.sin(p * Math.PI * 6) * 0.14;
+        sy = 1 - Math.sin(p * Math.PI * 6) * 0.10;
+      }
+    }
+
+    // 그림자 (점프 높이에 연동, 회전 영향 안 받게 먼저 그림)
+    const shSc = Math.max(0.5, 1 - hop / 65);
+    ctx.fillStyle = `rgba(70, 50, 90, ${0.15 * shSc})`;
+    ellipse(ctx, x, y + 21 * sc, 16 * sc * shSc, 4.8 * sc * shSc);
+
+    ctx.translate(x, y - hop);
+    ctx.rotate(rot);
+    ctx.scale(sc * sx, sc * sy);
 
     if (petId === 'chick') {
       ctx.fillStyle = '#ffd43b'; ellipse(ctx, -2, -19, 3, 6, -0.3); ellipse(ctx, 3, -18, 2.5, 5, 0.35);

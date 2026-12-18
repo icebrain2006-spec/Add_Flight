@@ -30,7 +30,20 @@
     }
     persist();
 
-    // 농장 내 돌아다니는 동물 런타임 상태
+    // 농장 내 돌아다니는 이서 캐릭터 & 동물들 런타임 상태
+    const yiseo = {
+      x: 110, y: 335,
+      tx: 165, ty: 345,
+      facing: 1,
+      walking: false,
+      waitT: 1.4,
+      action: null,      // 'magic' | 'dance'
+      actionT: 0,
+      actionDur: 1.35,
+      nextActionIdx: 0,
+      bubble: '',
+      bubbleT: 0
+    };
     let roamers = [];
     let selectedUid = null;
     let time = 0;
@@ -65,12 +78,16 @@
         if (prev) return prev;
         return {
           uid: a.uid,
-          x: 70 + ((idx * 67) % (W - 140)),
-          y: 295 + ((idx * 43) % 130),
+          x: 225 - ((idx * 55) % 160),
+          y: 315 + ((idx * 43) % 105),
           tx: 70 + Math.random() * (W - 140),
-          ty: 290 + Math.random() * 140,
+          ty: 290 + Math.random() * 130,
           waitT: Math.random() * 2,
           happyT: 0,
+          action: null,      // 'spin' | 'wiggle'
+          actionT: 0,
+          actionDur: 1.15,
+          nextActionIdx: 0,
           bubble: '',
           bubbleT: 0
         };
@@ -334,10 +351,98 @@
       }
     }
 
+    // 이서 터치 동작 2종 실행 (별 마법봉 팡팡! / 빙글빙글 댄스 점프!)
+    function triggerYiseoAction() {
+      const actions = ['magic', 'dance'];
+      const act = actions[yiseo.nextActionIdx % actions.length];
+      yiseo.nextActionIdx++;
+      yiseo.action = act;
+      yiseo.actionT = 0;
+      yiseo.actionDur = 1.35;
+      yiseo.walking = false;
+      yiseo.waitT = 1.8;
+
+      if (act === 'magic') {
+        yiseo.bubble = '반짝반짝 별 마법! ✨';
+        yiseo.bubbleT = 1.8;
+        spawnParticles(yiseo.x - 18 * yiseo.facing, yiseo.y - 8, ['#ffd43b', '#ff85c0', '#fff3bf', '#74c0fc'], 26);
+        sfx('correct');
+      } else {
+        yiseo.bubble = '이서랑 같이 놀자! 💖';
+        yiseo.bubbleT = 1.8;
+        spawnParticles(yiseo.x, yiseo.y - 12, ['#ff6fa8', '#b197fc', '#ffe066', '#69db7c'], 24);
+        sfx('win');
+      }
+      return act;
+    }
+
+    // 동물 터치 동작 2종 실행 (깡총 한 바퀴 스핀 / 부비부비 씰룩 애교 댄스)
+    function triggerAnimalAction(r) {
+      const actions = ['spin', 'wiggle'];
+      const act = actions[(r.nextActionIdx || 0) % actions.length];
+      r.nextActionIdx = (r.nextActionIdx || 0) + 1;
+      r.action = act;
+      r.actionT = 0;
+      r.actionDur = 1.15;
+      r.happyT = 1.6;
+      r.waitT = 1.5;
+
+      if (act === 'spin') {
+        r.bubble = '깡총! 신나요! 🎵';
+        r.bubbleT = 1.7;
+        spawnParticles(r.x, r.y - 10, ['#ffd43b', '#74c0fc', '#ff85c0'], 18);
+        sfx('correct');
+      } else {
+        r.bubble = '이서야 좋아해! 💖';
+        r.bubbleT = 1.7;
+        spawnParticles(r.x, r.y - 10, ['#ff6fa8', '#ffa8a8', '#fff0f6'], 16);
+        sfx('click');
+      }
+      return act;
+    }
+
     function updateRoamers(dt) {
+      // 1. 이서 캐릭터 자유 산책 & 터치 동작 업데이트
+      if (yiseo.bubbleT > 0) yiseo.bubbleT = Math.max(0, yiseo.bubbleT - dt);
+      if (yiseo.action) {
+        yiseo.actionT += dt;
+        if (yiseo.actionT >= yiseo.actionDur) {
+          yiseo.action = null;
+          yiseo.actionT = 0;
+        }
+      } else if (yiseo.waitT > 0) {
+        yiseo.walking = false;
+        yiseo.waitT -= dt;
+      } else {
+        const dx = yiseo.tx - yiseo.x;
+        const dy = yiseo.ty - yiseo.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 4) {
+          yiseo.walking = false;
+          yiseo.waitT = 1.8 + Math.random() * 2.4;
+          yiseo.tx = 56 + Math.random() * (W - 112);
+          yiseo.ty = 285 + Math.random() * 125;
+        } else {
+          yiseo.walking = true;
+          if (Math.abs(dx) > 2) yiseo.facing = dx >= 0 ? 1 : -1;
+          const spd = 34;
+          yiseo.x += (dx / d) * spd * dt;
+          yiseo.y += (dy / d) * spd * dt;
+        }
+      }
+
+      // 2. 동물 친구들 자유 이동 & 터치 동작 업데이트
       for (const r of roamers) {
         if (r.happyT > 0) r.happyT = Math.max(0, r.happyT - dt);
         if (r.bubbleT > 0) r.bubbleT = Math.max(0, r.bubbleT - dt);
+        if (r.action) {
+          r.actionT += dt;
+          if (r.actionT >= r.actionDur) {
+            r.action = null;
+            r.actionT = 0;
+          }
+          continue;
+        }
 
         if (r.waitT > 0) {
           r.waitT -= dt;
@@ -404,18 +509,37 @@
       const toNextEgg = 3 - (cleared % 3);
       text(`🥚 보유 알: ${farmSave.eggs}개  |  새 알까지 게임 ${toNextEgg}회 클리어!`, W / 2, 85, 11, '#099268', 'center', null, 700);
 
-      // 3. 농장 초원 위: 이서 캐릭터 + 신비한 알(보유 시) + 돌아다니는 동물들!
-      if (Art) {
-        Art.drawYiseo(ctx, 56, 266, 0.95, time, false);
-        if (farmSave.eggs > 0) {
-          Art.drawEgg(ctx, W - 54, 268 + Math.sin(time * 3) * 3, 0.78, time, 0);
-          text(`x${farmSave.eggs}`, W - 30, 290, 12, '#d63384', 'center', '#fff', 800);
-        }
+      // 3. 농장 초원 위: 신비한 알(보유 시) + 이서 캐릭터 & 동물 친구들 Y좌표 원근 정렬 렌더링!
+      if (Art && farmSave.eggs > 0) {
+        Art.drawEgg(ctx, W - 50, 272 + Math.sin(time * 3) * 3, 0.78, time, 0);
+        text(`x${farmSave.eggs}`, W - 26, 294, 12, '#d63384', 'center', '#fff', 800);
       }
 
-      // Y좌표 기준 정렬(원근감!)로 동물들 렌더링
-      const sorted = roamers.slice().sort((a, b) => a.y - b.y);
-      for (const r of sorted) {
+      // 이서 + 모든 동물들을 Y좌표 순서대로 자연스럽게 앞뒤 정렬!
+      const actors = [{ kind: 'yiseo', y: yiseo.y }].concat(roamers.map(r => ({ kind: 'pet', y: r.y, r })));
+      actors.sort((a, b) => a.y - b.y);
+
+      for (const act of actors) {
+        if (act.kind === 'yiseo') {
+          if (Art) {
+            Art.drawYiseo(ctx, yiseo.x, yiseo.y, 1.32, time, false, {
+              facing: yiseo.facing,
+              walking: yiseo.walking,
+              action: yiseo.action,
+              actionP: yiseo.action ? Math.min(1, yiseo.actionT / yiseo.actionDur) : 0
+            });
+          }
+          text('이서 ✨', yiseo.x, yiseo.y + 48, 11, '#fff3bf', 'center', '#c2255c', 800);
+          if (yiseo.bubbleT > 0 && yiseo.bubble) {
+            ctx.fillStyle = 'rgba(255,255,255,0.96)';
+            rrect(yiseo.x - 58, yiseo.y - 98, 116, 24, 12);
+            ctx.strokeStyle = '#ff85c0'; ctx.lineWidth = 1.8; ctx.stroke();
+            text(yiseo.bubble, yiseo.x, yiseo.y - 86, 10.5, '#d63384', 'center', null, 700);
+          }
+          continue;
+        }
+
+        const r = act.r;
         const animal = farmSave.animals.find(a => a.uid === r.uid);
         if (!animal) continue;
         const isSel = animal.uid === selectedUid;
@@ -432,9 +556,12 @@
         }
 
         if (Art) {
-          const mood = r.happyT > 0 ? 'happy' : 'normal';
+          const mood = (r.happyT > 0 || r.action) ? 'happy' : 'normal';
           const sc = 0.95 + Math.min(0.25, (animal.lv - 1) * 0.05);
-          Art.drawPet(ctx, animal.speciesId, r.x, r.y, sc, time + r.x * 0.05, mood, animal.accessory);
+          Art.drawPet(ctx, animal.speciesId, r.x, r.y, sc, time + r.x * 0.05, mood, animal.accessory, {
+            action: r.action,
+            actionP: r.action ? Math.min(1, r.actionT / r.actionDur) : 0
+          });
         }
 
         // 이름 & 레벨 태그
@@ -443,8 +570,8 @@
         // 말풍선
         if (r.bubbleT > 0 && r.bubble) {
           ctx.fillStyle = 'rgba(255,255,255,0.95)';
-          rrect(r.x - 44, r.y - 48, 88, 22, 10);
-          text(r.bubble, r.x, r.y - 37, 10, '#d63384', 'center', null, 700);
+          rrect(r.x - 46, r.y - 50, 92, 22, 10);
+          text(r.bubble, r.x, r.y - 39, 10, '#d63384', 'center', null, 700);
         }
       }
 
@@ -527,15 +654,19 @@
 
     function onPointerDown(p) {
       if (hatchAnim || accShopOpen || modalMsg) return;
-      // 농장 동물 터치해서 선택!
+
+      // 1. 이서 캐릭터 터치 시 귀여운 동작 2종 실행!
+      if (Math.hypot(p.x - yiseo.x, p.y - yiseo.y) < 42) {
+        triggerYiseoAction();
+        return;
+      }
+
+      // 2. 농장 동물 터치 시 선택 + 귀여운 동작 2종 실행!
       for (let i = roamers.length - 1; i >= 0; i--) {
         const r = roamers[i];
-        if (Math.hypot(p.x - r.x, p.y - r.y) < 32) {
+        if (Math.hypot(p.x - r.x, p.y - r.y) < 34) {
           selectedUid = r.uid;
-          r.happyT = 1.2;
-          r.bubble = '안녕! 이서야 💖';
-          r.bubbleT = 1.5;
-          sfx('click');
+          triggerAnimalAction(r);
           return;
         }
       }
@@ -551,6 +682,7 @@
 
     function onEnter() {
       syncRoamers();
+      hatchAnim = null;
       accShopOpen = false;
       modalMsg = '';
     }
@@ -561,6 +693,9 @@
       get animals() { return farmSave.animals; },
       get selectedUid() { return selectedUid; },
       get isHatching() { return !!hatchAnim; },
+      get yiseoState() { return { x: yiseo.x, y: yiseo.y, action: yiseo.action, bubble: yiseo.bubble }; },
+      triggerYiseoAction,
+      triggerFirstAnimalAction() { return roamers[0] ? triggerAnimalAction(roamers[0]) : null; },
       addEgg,
       startHatchEgg,
       feedSelected,
