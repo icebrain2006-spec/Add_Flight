@@ -30,10 +30,16 @@
     }
     persist();
 
+    // 랜덤 계절/시간/날씨 환경 상태
+    let env = Art && Art.pickRandomEnv ? Art.pickRandomEnv() : { season: 'spring', timeOfDay: 'day', weather: 'clear' };
+
+    // 드래그 이동 상태 (이서 또는 동물)
+    let dragTarget = null; // { kind: 'yiseo' | 'pet', ref, startX, startY, offsetX, offsetY, moved: bool }
+
     // 농장 내 돌아다니는 이서 캐릭터 & 동물들 런타임 상태
     const yiseo = {
-      x: 110, y: 335,
-      tx: 165, ty: 345,
+      x: 110, y: 340,
+      tx: 185, ty: 375,
       facing: 1,
       walking: false,
       waitT: 1.4,
@@ -402,9 +408,11 @@
     }
 
     function updateRoamers(dt) {
-      // 1. 이서 캐릭터 자유 산책 & 터치 동작 업데이트
+      // 1. 이서 캐릭터 자유 산책 & 터치 동작 업데이트 (드래그 중이면 산책 일시정지)
       if (yiseo.bubbleT > 0) yiseo.bubbleT = Math.max(0, yiseo.bubbleT - dt);
-      if (yiseo.action) {
+      if (dragTarget && dragTarget.kind === 'yiseo') {
+        yiseo.walking = false;
+      } else if (yiseo.action) {
         yiseo.actionT += dt;
         if (yiseo.actionT >= yiseo.actionDur) {
           yiseo.action = null;
@@ -419,13 +427,13 @@
         const d = Math.hypot(dx, dy);
         if (d < 4) {
           yiseo.walking = false;
-          yiseo.waitT = 1.8 + Math.random() * 2.4;
-          yiseo.tx = 56 + Math.random() * (W - 112);
-          yiseo.ty = 285 + Math.random() * 125;
+          yiseo.waitT = 1.6 + Math.random() * 2.2;
+          yiseo.tx = 52 + Math.random() * (W - 104);
+          yiseo.ty = 250 + Math.random() * 225;
         } else {
           yiseo.walking = true;
           if (Math.abs(dx) > 2) yiseo.facing = dx >= 0 ? 1 : -1;
-          const spd = 34;
+          const spd = 38;
           yiseo.x += (dx / d) * spd * dt;
           yiseo.y += (dy / d) * spd * dt;
         }
@@ -435,6 +443,7 @@
       for (const r of roamers) {
         if (r.happyT > 0) r.happyT = Math.max(0, r.happyT - dt);
         if (r.bubbleT > 0) r.bubbleT = Math.max(0, r.bubbleT - dt);
+        if (dragTarget && dragTarget.kind === 'pet' && dragTarget.ref === r) continue;
         if (r.action) {
           r.actionT += dt;
           if (r.actionT >= r.actionDur) {
@@ -451,9 +460,9 @@
           const dy = r.ty - r.y;
           const d = Math.hypot(dx, dy);
           if (d < 4) {
-            r.waitT = 1.2 + Math.random() * 2.5;
+            r.waitT = 1.2 + Math.random() * 2.4;
             r.tx = 42 + Math.random() * (W - 84);
-            r.ty = 278 + Math.random() * 148;
+            r.ty = 248 + Math.random() * 235;
             if (Math.random() < 0.25 && r.bubbleT <= 0) {
               const msgs = ['💖', '🎵', '놀아요!', '행복해~'];
               r.bubble = msgs[Math.floor(Math.random() * msgs.length)];
@@ -479,40 +488,54 @@
         if (p.life <= 0) particles.splice(i, 1);
       }
 
-      // 1. 첨부 캐릭터 컨셉의 화창한 동화 농장 배경
-      if (Art) Art.drawMeadowBackdrop(ctx, W, H, time, { horizonY: 245, showPath: true });
-      drawFence(236);
+      // 1. 계절 · 시간(해/달/별) · 날씨(비/눈/구름) 동적 농장 배경 (나비는 HUD 아래 y=132에 표시!)
+      if (Art && Art.drawDynamicBackdrop) {
+        Art.drawDynamicBackdrop(ctx, W, H, time, {
+          horizonY: 214,
+          showPath: true,
+          butterflyY: 132,
+          season: env.season,
+          timeOfDay: env.timeOfDay,
+          weather: env.weather
+        });
+      } else if (Art) {
+        Art.drawMeadowBackdrop(ctx, W, H, time, { horizonY: 214, showPath: true, butterflyY: 132 });
+      }
+      drawFence(206);
 
-      // 2. 상단 HUD (홈 버튼 + 보유 포인트 + 간식 당첨 진행바)
+      // 2. 슬림 상단 HUD (y=8..72 -> 나비와 절대 안 겹침!)
       ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-      rrect(12, 10, W - 24, 88, 18);
-      ctx.strokeStyle = '#ff9ec4'; ctx.lineWidth = 2.5; ctx.stroke();
+      rrect(10, 8, W - 20, 64, 18);
+      ctx.strokeStyle = '#ff9ec4'; ctx.lineWidth = 2.2; ctx.stroke();
 
-      button(20, 18, 62, 34, '🏠 홈', returnToHub, '#7048e8', '#ffffff');
-      text('🏡 이서의 마법 농장', 175, 30, 16, '#d63384', 'center', null, 800);
+      button(18, 14, 54, 32, '🏠 홈', returnToHub, '#7048e8', '#ffffff');
+      // 날씨/계절 바꾸기 미니 버튼
+      const envEmoji = env.weather === 'rain' ? '🌧️' : (env.timeOfDay === 'night' ? '🌙' : (env.season === 'winter' ? '❄️' : (env.season === 'autumn' ? '🍂' : '☀️')));
+      button(78, 14, 38, 32, envEmoji, () => {
+        if (Art && Art.pickRandomEnv) env = Art.pickRandomEnv();
+        sfx('click');
+      }, '#74c0fc', '#ffffff');
+
+      text('마법 농장', 180, 30, 17, '#d63384', 'center', null, 800);
 
       // 보유 포인트 배지
       ctx.fillStyle = '#fff3bf';
-      rrect(W - 108, 18, 88, 32, 12);
+      rrect(W - 102, 15, 84, 30, 12);
       ctx.strokeStyle = '#fcc419'; ctx.lineWidth = 2; ctx.stroke();
-      text(`⭐ ${common.getPoints()} P`, W - 64, 34, 14, '#d9480f', 'center', null, 800);
+      text(`⭐ ${common.getPoints()} P`, W - 60, 30, 13.5, '#d9480f', 'center', null, 800);
 
-      // 간식 당첨까지 남은 사용 포인트 & 다음 알 진행도
+      // 얇은 간식 당첨 게이지 바 (1줄 컴팩트)
       const spent = common.getTotalSpentPoints ? common.getTotalSpentPoints() : 0;
       const snackProg = spent % 1000;
-      const barX = 24, barY = 60, barW = W - 48, barH = 12;
-      ctx.fillStyle = '#f1f3f5'; rrect(barX, barY, barW, barH, 6);
-      ctx.fillStyle = '#ffa94d'; rrect(barX, barY, Math.max(8, barW * (snackProg / 1000)), barH, 6);
-      text(`🍪 간식 당첨까지: ${snackProg} / 1000 P 사용`, W / 2, 66, 9.5, '#5c3d7a', 'center', null, 800);
-
-      const cleared = common.getClearedMissions ? common.getClearedMissions() : 0;
-      const toNextEgg = 3 - (cleared % 3);
-      text(`🥚 보유 알: ${farmSave.eggs}개  |  새 알까지 게임 ${toNextEgg}회 클리어!`, W / 2, 85, 11, '#099268', 'center', null, 700);
+      const barX = 22, barY = 52, barW = W - 44, barH = 11;
+      ctx.fillStyle = '#f1f3f5'; rrect(barX, barY, barW, barH, 5.5);
+      ctx.fillStyle = '#ffa94d'; rrect(barX, barY, Math.max(8, barW * (snackProg / 1000)), barH, 5.5);
+      text(`🍪 ${snackProg} / 1000 P`, W / 2, barY + 5.5, 9, '#5c3d7a', 'center', null, 800);
 
       // 3. 농장 초원 위: 신비한 알(보유 시) + 이서 캐릭터 & 동물 친구들 Y좌표 원근 정렬 렌더링!
       if (Art && farmSave.eggs > 0) {
-        Art.drawEgg(ctx, W - 50, 272 + Math.sin(time * 3) * 3, 0.78, time, 0);
-        text(`x${farmSave.eggs}`, W - 26, 294, 12, '#d63384', 'center', '#fff', 800);
+        Art.drawEgg(ctx, W - 46, 246 + Math.sin(time * 3) * 3, 0.72, time, 0);
+        text(`x${farmSave.eggs}`, W - 24, 266, 12, '#d63384', 'center', '#fff', 800);
       }
 
       // 이서 + 모든 동물들을 Y좌표 순서대로 자연스럽게 앞뒤 정렬!
@@ -521,8 +544,9 @@
 
       for (const act of actors) {
         if (act.kind === 'yiseo') {
+          const isDragY = dragTarget && dragTarget.kind === 'yiseo';
           if (Art) {
-            Art.drawYiseo(ctx, yiseo.x, yiseo.y, 1.32, time, false, {
+            Art.drawYiseo(ctx, yiseo.x, yiseo.y - (isDragY ? 8 : 0), isDragY ? 1.4 : 1.32, time, false, {
               facing: yiseo.facing,
               walking: yiseo.walking,
               action: yiseo.action,
@@ -543,6 +567,7 @@
         const animal = farmSave.animals.find(a => a.uid === r.uid);
         if (!animal) continue;
         const isSel = animal.uid === selectedUid;
+        const isDragP = dragTarget && dragTarget.kind === 'pet' && dragTarget.ref === r;
 
         // 선택된 동물 발밑 황금 링
         if (isSel) {
@@ -556,9 +581,9 @@
         }
 
         if (Art) {
-          const mood = (r.happyT > 0 || r.action) ? 'happy' : 'normal';
-          const sc = 0.95 + Math.min(0.25, (animal.lv - 1) * 0.05);
-          Art.drawPet(ctx, animal.speciesId, r.x, r.y, sc, time + r.x * 0.05, mood, animal.accessory, {
+          const mood = (r.happyT > 0 || r.action || isDragP) ? 'happy' : 'normal';
+          const sc = (0.95 + Math.min(0.25, (animal.lv - 1) * 0.05)) * (isDragP ? 1.1 : 1);
+          Art.drawPet(ctx, animal.speciesId, r.x, r.y - (isDragP ? 8 : 0), sc, time + r.x * 0.05, mood, animal.accessory, {
             action: r.action,
             actionP: r.action ? Math.min(1, r.actionT / r.actionDur) : 0
           });
@@ -575,34 +600,31 @@
         }
       }
 
-      if (farmSave.animals.length === 0) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-        rrect(36, 320, W - 72, 68, 16);
-        text('🥚 알을 깨면 귀여운 동물이 태어나요!', W / 2, 344, 14, '#d63384', 'center', null, 800);
-        text('게임을 하고 문제를 맞혀 30P를 모아보세요!', W / 2, 368, 12, '#495057', 'center', null, 600);
-      }
+      // 4. 하단 밀착 컴팩트 컨트롤 바 (y=534..634 -> 캐릭터 놀이 공간 대폭 확대!)
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+      rrect(10, 534, W - 20, 98, 22);
+      ctx.strokeStyle = '#ffbdd6'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.restore();
 
-      // 4. 하단 육성 액션 컨트롤 패널
-      panel(456, 172, 336);
       const selAnimal = farmSave.animals.find(a => a.uid === selectedUid);
       if (selAnimal) {
-        text(`선택된 친구: ${selAnimal.name} (친밀도 Lv.${selAnimal.lv})`, W / 2, 478, 13.5, '#5f3dc4', 'center', null, 800);
+        text(`${selAnimal.name} Lv.${selAnimal.lv}  ·  캐릭터를 드래그해 옮겨보세요!`, W / 2, 551, 11.5, '#5f3dc4', 'center', null, 700);
       } else {
-        text('먼저 신비한 알을 깨워 친구를 만나요!', W / 2, 478, 13.5, '#d63384', 'center', null, 800);
+        text(`🥚 알 ${farmSave.eggs}개 보유  ·  이서를 터치하거나 드래그해 보세요!`, W / 2, 551, 11.5, '#d63384', 'center', null, 700);
       }
 
-      // 버튼 1: 알 깨기 (30P)
+      // 가로 3버튼 깔끔하게 하단 밀착 배치!
       const canHatch = farmSave.eggs > 0 && common.getPoints() >= EGG_HATCH_COST;
-      button(24, 496, 312, 52, `🥚 알 깨기 (${EGG_HATCH_COST} P) · 보유 ${farmSave.eggs}개`, () => {
+      button(18, 566, 104, 56, `🥚 알 깨기`, () => {
         startHatchEgg();
-      }, canHatch ? '#ff6fa8' : '#ced4da', '#ffffff');
+      }, canHatch ? '#ff6fa8' : '#ced4da', '#ffffff', `${EGG_HATCH_COST} P (${farmSave.eggs})`);
 
-      // 버튼 2 & 3: 먹이 주기 (20P) / 악세사리 꾸미기 (30P)
-      button(24, 558, 150, 56, `🍎 먹이주기`, () => {
+      button(128, 566, 104, 56, `🍎 먹이주기`, () => {
         feedSelected();
       }, selAnimal && common.getPoints() >= FEED_COST ? '#51cf66' : '#adb5bd', '#ffffff', `${FEED_COST} P`);
 
-      button(186, 558, 150, 56, `🎀 악세사리`, () => {
+      button(238, 566, 104, 56, `🎀 악세사리`, () => {
         if (!selAnimal) { modalMsg = '먼저 알을 깨서 동물 친구를 만나보세요! 🥚'; return; }
         accShopOpen = true;
       }, selAnimal ? '#845ef7' : '#adb5bd', '#ffffff', `${ACC_COST} P`);
@@ -655,21 +677,66 @@
     function onPointerDown(p) {
       if (hatchAnim || accShopOpen || modalMsg) return;
 
-      // 1. 이서 캐릭터 터치 시 귀여운 동작 2종 실행!
-      if (Math.hypot(p.x - yiseo.x, p.y - yiseo.y) < 42) {
-        triggerYiseoAction();
+      // 1. 이서 캐릭터 터치/드래그 시작!
+      if (Math.hypot(p.x - yiseo.x, p.y - yiseo.y) < 46) {
+        dragTarget = {
+          kind: 'yiseo',
+          ref: yiseo,
+          startX: p.x, startY: p.y,
+          offsetX: yiseo.x - p.x, offsetY: yiseo.y - p.y,
+          moved: false
+        };
         return;
       }
 
-      // 2. 농장 동물 터치 시 선택 + 귀여운 동작 2종 실행!
+      // 2. 농장 동물 터치/드래그 시작!
       for (let i = roamers.length - 1; i >= 0; i--) {
         const r = roamers[i];
-        if (Math.hypot(p.x - r.x, p.y - r.y) < 34) {
+        if (Math.hypot(p.x - r.x, p.y - r.y) < 36) {
           selectedUid = r.uid;
-          triggerAnimalAction(r);
+          dragTarget = {
+            kind: 'pet',
+            ref: r,
+            startX: p.x, startY: p.y,
+            offsetX: r.x - p.x, offsetY: r.y - p.y,
+            moved: false
+          };
           return;
         }
       }
+    }
+
+    function onPointerMove(p) {
+      if (!dragTarget) return;
+      if (!dragTarget.moved && Math.hypot(p.x - dragTarget.startX, p.y - dragTarget.startY) >= 8) {
+        dragTarget.moved = true;
+      }
+      if (dragTarget.moved) {
+        const nx = Math.max(36, Math.min(W - 36, p.x + dragTarget.offsetX));
+        const ny = Math.max(232, Math.min(492, p.y + dragTarget.offsetY));
+        if (dragTarget.kind === 'yiseo') {
+          if (Math.abs(nx - yiseo.x) > 1) yiseo.facing = nx >= yiseo.x ? 1 : -1;
+          yiseo.x = nx; yiseo.y = ny;
+          yiseo.tx = nx; yiseo.ty = ny;
+          yiseo.waitT = 1.6;
+        } else {
+          dragTarget.ref.x = nx; dragTarget.ref.y = ny;
+          dragTarget.ref.tx = nx; dragTarget.ref.ty = ny;
+          dragTarget.ref.waitT = 1.5;
+        }
+      }
+    }
+
+    function onPointerUp() {
+      if (!dragTarget) return;
+      if (!dragTarget.moved) {
+        // 짧게 탭했을 때는 귀여운 터치 동작 2종 실행!
+        if (dragTarget.kind === 'yiseo') triggerYiseoAction();
+        else triggerAnimalAction(dragTarget.ref);
+      } else {
+        sfx('click');
+      }
+      dragTarget = null;
     }
 
     function back() {
@@ -682,8 +749,10 @@
 
     function onEnter() {
       syncRoamers();
+      if (Art && Art.pickRandomEnv) env = Art.pickRandomEnv();
       hatchAnim = null;
       accShopOpen = false;
+      dragTarget = null;
       modalMsg = '';
     }
 
@@ -693,7 +762,9 @@
       get animals() { return farmSave.animals; },
       get selectedUid() { return selectedUid; },
       get isHatching() { return !!hatchAnim; },
-      get yiseoState() { return { x: yiseo.x, y: yiseo.y, action: yiseo.action, bubble: yiseo.bubble }; },
+      get env() { return env; },
+      setEnv(nextEnv) { env = Object.assign({}, env, nextEnv); },
+      get yiseoState() { return { x: yiseo.x, y: yiseo.y, walking: yiseo.walking, action: yiseo.action, bubble: yiseo.bubble }; },
       triggerYiseoAction,
       triggerFirstAnimalAction() { return roamers[0] ? triggerAnimalAction(roamers[0]) : null; },
       addEgg,
@@ -704,6 +775,8 @@
       onEnter,
       render,
       onPointerDown,
+      onPointerMove,
+      onPointerUp,
       back,
       resetFarm() {
         farmSave.eggs = 1;

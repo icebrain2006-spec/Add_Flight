@@ -2,19 +2,16 @@
 (function (root) {
   'use strict';
 
-  // 첨부된 메인 캐릭터 이미지 & 투명 배경 스프라이트 프리로드
-  let heroImg = null;
-  let heroReady = false;
-  let spriteImg = null;
-  let spriteReady = false;
+  // 첨부된 메인 캐릭터 이미지 & 투명 배경 스프라이트 (정면 + 걷기 2프레임) 프리로드
+  let heroImg = null, heroReady = false;
+  let spriteImg = null, spriteReady = false;
+  let walk1Img = null, walk1Ready = false;
+  let walk2Img = null, walk2Ready = false;
   if (typeof Image !== 'undefined') {
-    heroImg = new Image();
-    heroImg.onload = () => { heroReady = true; };
-    heroImg.src = 'yiseo_hero.jpg';
-
-    spriteImg = new Image();
-    spriteImg.onload = () => { spriteReady = true; };
-    spriteImg.src = 'yiseo_sprite.png';
+    heroImg = new Image(); heroImg.onload = () => { heroReady = true; }; heroImg.src = 'yiseo_hero.jpg';
+    spriteImg = new Image(); spriteImg.onload = () => { spriteReady = true; }; spriteImg.src = 'yiseo_sprite.png';
+    walk1Img = new Image(); walk1Img.onload = () => { walk1Ready = true; }; walk1Img.src = 'yiseo_walk1.png';
+    walk2Img = new Image(); walk2Img.onload = () => { walk2Ready = true; }; walk2Img.src = 'yiseo_walk2.png';
   }
 
   // 부화 가능한 귀여운 동물 8종
@@ -172,9 +169,212 @@
     drawFlower(ctx, W - 82, H - 22, 6.5, '#ffe066', '#ff8787');
     drawFlower(ctx, W * 0.44, H - 24, 6, '#74c0fc', '#fff3bf');
 
-    // 나비 2마리 (상단 하늘 여백에 배치해 캐릭터/알과 겹치지 않게!)
-    drawButterfly(ctx, 42 + Math.sin(t * 1.2) * 10, 96 + Math.cos(t * 1.8) * 7, t, 0.85, 'purple');
-    drawButterfly(ctx, W - 42 + Math.cos(t * 1.3) * 10, 102 + Math.sin(t * 1.6) * 7, t + 1.2, 0.85, 'warm');
+    // 나비 2마리 (opts.butterflyY 지원으로 상단 HUD와 겹치지 않게!)
+    const bfY = opts.butterflyY || 96;
+    drawButterfly(ctx, 44 + Math.sin(t * 1.2) * 12, bfY + Math.cos(t * 1.8) * 7, t, 0.85, 'purple');
+    drawButterfly(ctx, W - 44 + Math.cos(t * 1.3) * 12, bfY + 8 + Math.sin(t * 1.6) * 7, t + 1.2, 0.85, 'warm');
+  }
+
+  // 계절(봄/여름/가을/겨울) · 시간(낮/노을/밤: 해/달/별) · 날씨(맑음/비+구름/눈) 랜덤 동적 배경!
+  const BG_STARS = Array.from({ length: 24 }, (_, i) => ({
+    x: ((i * 53 + 19) % 340) + 10,
+    y: ((i * 37 + 14) % 165) + 18,
+    r: 1.5 + (i % 3) * 1.1,
+    phase: i * 0.7
+  }));
+
+  function pickRandomEnv() {
+    const seasons = ['spring', 'summer', 'autumn', 'winter'];
+    const times = ['day', 'sunset', 'night'];
+    const season = seasons[Math.floor(Math.random() * seasons.length)];
+    const timeOfDay = times[Math.floor(Math.random() * times.length)];
+    const wRoll = Math.random();
+    let weather = 'clear';
+    if (season === 'winter' && wRoll < 0.55) weather = 'snow';
+    else if (season !== 'winter' && wRoll < 0.35) weather = 'rain';
+    return { season, timeOfDay, weather };
+  }
+
+  function drawDynamicBackdrop(ctx, W, H, t, opts = {}) {
+    const horizonY = opts.horizonY || 220;
+    const season = opts.season || 'spring';
+    const timeOfDay = opts.timeOfDay || 'day';
+    const weather = opts.weather || 'clear';
+
+    // 1. 시간대 & 날씨별 하늘 그라데이션
+    const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+    if (timeOfDay === 'night') {
+      sky.addColorStop(0, '#1c1b47');
+      sky.addColorStop(0.6, '#362e73');
+      sky.addColorStop(1, '#5e549e');
+    } else if (timeOfDay === 'sunset') {
+      sky.addColorStop(0, '#748ffc');
+      sky.addColorStop(0.5, '#ff8787');
+      sky.addColorStop(1, '#ffe066');
+    } else if (weather === 'rain') {
+      sky.addColorStop(0, '#748ea8');
+      sky.addColorStop(0.6, '#9fb6cc');
+      sky.addColorStop(1, '#cedce8');
+    } else {
+      sky.addColorStop(0, '#5bb8ff');
+      sky.addColorStop(0.55, '#a8e0ff');
+      sky.addColorStop(1, '#e3f7ff');
+    }
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. 천체 (낮: 해 ☀️ / 노을: 지는 해 + 저녁별 / 밤: 초승달 🌙 + 반짝이는 별 ✨)
+    if (timeOfDay === 'night') {
+      // 반짝이는 별들
+      for (const st of BG_STARS) {
+        const a = 0.4 + 0.6 * Math.abs(Math.sin(t * 2.2 + st.phase));
+        sparkle(ctx, st.x, st.y, st.r * 2.1, '#fff3bf', a);
+      }
+      // 빛나는 초승달
+      ctx.save();
+      const mx = W - 64, my = 112;
+      ctx.fillStyle = 'rgba(255, 243, 191, 0.22)';
+      circle(ctx, mx, my, 28 + Math.sin(t * 2) * 2);
+      ctx.fillStyle = '#ffe066';
+      circle(ctx, mx, my, 18);
+      ctx.fillStyle = '#362e73';
+      circle(ctx, mx + 7, my - 4, 15.5);
+      ctx.restore();
+    } else if (timeOfDay === 'day' && weather !== 'rain') {
+      // 따스하게 회전하는 해!
+      ctx.save();
+      const sx = W - 58, sy = 110;
+      ctx.translate(sx, sy);
+      ctx.rotate(t * 0.4);
+      ctx.fillStyle = 'rgba(255, 224, 102, 0.25)';
+      circle(ctx, 0, 0, 32 + Math.sin(t * 3) * 3);
+      ctx.strokeStyle = 'rgba(255, 224, 102, 0.85)';
+      ctx.lineWidth = 3; ctx.lineCap = 'round';
+      for (let i = 0; i < 10; i++) {
+        const a = (i * Math.PI * 2) / 10;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 20, Math.sin(a) * 20);
+        ctx.lineTo(Math.cos(a) * 27, Math.sin(a) * 27);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ffd43b';
+      circle(ctx, 0, 0, 16);
+      ctx.fillStyle = '#fff9db';
+      circle(ctx, -4, -4, 6);
+      ctx.restore();
+    } else if (timeOfDay === 'sunset') {
+      // 지는 노을 해 + 저녁별 몇 개
+      ctx.fillStyle = 'rgba(255, 169, 77, 0.35)';
+      circle(ctx, W * 0.5, horizonY - 12, 42);
+      ctx.fillStyle = '#ff922b';
+      circle(ctx, W * 0.5, horizonY - 12, 24);
+      for (let i = 0; i < 6; i++) {
+        const st = BG_STARS[i];
+        sparkle(ctx, st.x, st.y, 4, '#fff3bf', 0.5 + 0.4 * Math.sin(t * 3 + i));
+      }
+    }
+
+    // 3. 구름 (비 날씨에는 먹구름 톤!)
+    const cloudCol = weather === 'rain' ? '#adb5bd' : (timeOfDay === 'night' ? '#6c63a8' : '#ffffff');
+    function drawThemedCloud(cx, cy, s, alpha) {
+      ctx.save(); ctx.globalAlpha = alpha; ctx.translate(cx, cy); ctx.scale(s, s);
+      ctx.fillStyle = cloudCol;
+      circle(ctx, 0, 0, 18); circle(ctx, -16, 4, 13); circle(ctx, 16, 4, 14);
+      circle(ctx, -8, -8, 12); circle(ctx, 9, -7, 13);
+      ctx.restore();
+    }
+    drawThemedCloud(((t * 10) % (W + 100)) - 50, 108, 1.05, 0.88);
+    drawThemedCloud(((t * 7 + 190) % (W + 100)) - 50, 144, 0.85, 0.82);
+    if (weather === 'rain') {
+      drawThemedCloud(((t * 13 + 95) % (W + 100)) - 50, 122, 1.15, 0.9);
+    }
+
+    // 4. 계절별 먼 산 & 초원 색상
+    let hillCol = '#82d9a8', gTop = '#a9e34b', gMid = '#82c91e', gBot = '#66a80f';
+    if (season === 'autumn') {
+      hillCol = '#e6b87d'; gTop = '#d8c95b'; gMid = '#b8a832'; gBot = '#8f7d20';
+    } else if (season === 'winter') {
+      hillCol = '#d0ebff'; gTop = '#f8f9fa'; gMid = '#e7f5ff'; gBot = '#d0ebff';
+    } else if (season === 'spring') {
+      hillCol = '#96f2d7'; gTop = '#b2f2bb'; gMid = '#8ce99a'; gBot = '#69db7c';
+    }
+    if (timeOfDay === 'night') {
+      ctx.save();
+    }
+
+    ctx.fillStyle = hillCol;
+    ctx.beginPath();
+    ctx.ellipse(W * 0.2, horizonY + 15, 160, 68, 0, 0, Math.PI * 2);
+    ctx.ellipse(W * 0.82, horizonY + 18, 175, 74, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const grass = ctx.createLinearGradient(0, horizonY - 10, 0, H);
+    grass.addColorStop(0, gTop); grass.addColorStop(0.55, gMid); grass.addColorStop(1, gBot);
+    ctx.fillStyle = grass;
+    ctx.beginPath();
+    ctx.ellipse(W / 2, H + 40, W * 0.88, H - horizonY + 85, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (opts.showPath) {
+      ctx.fillStyle = season === 'winter' ? '#dee2e6' : '#f1e4c3';
+      ctx.beginPath();
+      ctx.moveTo(W * 0.56, H);
+      ctx.quadraticCurveTo(W * 0.68, horizonY + 75, W * 0.52, horizonY + 12);
+      ctx.lineTo(W * 0.62, horizonY + 12);
+      ctx.quadraticCurveTo(W * 0.80, horizonY + 80, W * 0.76, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 밤에는 초원 살짝 은은한 달빛 틴트
+    if (timeOfDay === 'night') {
+      ctx.fillStyle = 'rgba(20, 18, 60, 0.24)';
+      ctx.fillRect(0, horizonY - 20, W, H - horizonY + 20);
+      ctx.restore();
+    }
+
+    // 5. 나비 2마리 (상단 HUD 아래, 울타리 위 시원한 하늘 공간에 배치해 100% 잘 보임!)
+    if (weather !== 'rain' && season !== 'winter') {
+      const bfY = opts.butterflyY || 138;
+      drawButterfly(ctx, 56 + Math.sin(t * 1.3) * 18, bfY + Math.cos(t * 1.9) * 9, t, 0.9, 'purple');
+      drawButterfly(ctx, W - 56 + Math.cos(t * 1.4) * 18, bfY + 10 + Math.sin(t * 1.7) * 9, t + 1.1, 0.9, 'warm');
+    }
+
+    // 6. 계절 꽃잎 / 단풍잎 / 비 / 눈 이펙트!
+    if (weather === 'rain') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(210, 238, 255, 0.72)';
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 28; i++) {
+        const rx = ((i * 39 + t * -55) % (W + 40) + W + 40) % (W + 40) - 20;
+        const ry = ((i * 51 + t * 290) % H);
+        ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 4, ry + 13); ctx.stroke();
+      }
+      ctx.restore();
+    } else if (weather === 'snow' || season === 'winter') {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+      for (let i = 0; i < 22; i++) {
+        const sx = ((i * 47 + Math.sin(t * 1.5 + i) * 18) % W + W) % W;
+        const sy = ((i * 63 + t * (28 + (i % 4) * 8)) % H);
+        circle(ctx, sx, sy, 2.2 + (i % 3));
+      }
+    } else if (season === 'spring') {
+      // 흩날리는 벚꽃잎 🌸
+      ctx.fillStyle = 'rgba(255, 183, 213, 0.85)';
+      for (let i = 0; i < 12; i++) {
+        const px = ((i * 61 + t * 18 + Math.sin(t * 2 + i) * 16) % (W + 20)) - 10;
+        const py = ((i * 79 + t * 26) % H);
+        ellipse(ctx, px, py, 4.5, 2.5, t + i);
+      }
+    } else if (season === 'autumn') {
+      // 흩날리는 단풍잎 🍂
+      for (let i = 0; i < 12; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 146, 43, 0.85)' : 'rgba(250, 82, 82, 0.82)';
+        const lx = ((i * 57 + t * 16 + Math.cos(t * 1.8 + i) * 18) % (W + 20)) - 10;
+        const ly = ((i * 83 + t * 30) % H);
+        ellipse(ctx, lx, ly, 5, 3, t * 1.3 + i);
+      }
+    }
   }
 
   // 첨부 이미지 원형 초상화 프레임 (보석 테두리 + 부드러운 그림자 + 꽃 장식)
@@ -282,14 +482,20 @@
         ctx.restore();
       }
 
-      // 스프라이트 본체 (발 기준 피벗으로 자연스러운 바운스/호흡)
+      // 스프라이트 본체 (걷기 중이면 실제 걷기 2프레임 교대 애니메이션!)
       ctx.translate(x, y - hopY);
       ctx.rotate(rot);
       ctx.scale(sc * facing * sx, sc * sy);
 
-      const drawH = 74;
-      const drawW = drawH * (spriteImg.width / Math.max(1, spriteImg.height));
-      ctx.drawImage(spriteImg, -drawW / 2, -drawH * 0.56, drawW, drawH);
+      let activeImg = spriteImg;
+      if (walking && !action && walk1Ready && walk2Ready) {
+        // 왼발/오른발 번갈아 아장아장 걷기 프레임!
+        activeImg = (Math.floor(t * 5.2) % 2 === 0) ? walk1Img : walk2Img;
+      }
+
+      const drawH = 76;
+      const drawW = drawH * (activeImg.width / Math.max(1, activeImg.height));
+      ctx.drawImage(activeImg, -drawW / 2, -drawH * 0.56, drawW, drawH);
 
       // 별 마법봉 끝 반짝이 효과 (항상 은은하게, 마법 동작 시 크게!)
       const spR = action === 'magic' ? 11 : (5 + Math.sin(t * 7) * 2);
@@ -709,6 +915,8 @@
     drawFlower,
     drawButterfly,
     drawMeadowBackdrop,
+    pickRandomEnv,
+    drawDynamicBackdrop,
     drawYiseoPortrait,
     drawYiseo,
     drawPet,
