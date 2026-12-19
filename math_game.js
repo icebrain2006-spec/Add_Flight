@@ -87,6 +87,7 @@
     }
 
     function drawEnemy(e) {
+      if (common.art && common.art.drawEnemySprite && common.art.drawEnemySprite(ctx, e.x, e.y, e.r, e.t, e.flash > 0)) return;
       ctx.save(); ctx.translate(e.x, e.y);
       const r = e.r, wob = Math.sin(e.t * 6) * 1.5;
       ctx.fillStyle = e.flash > 0 ? '#ffffff' : e.color;
@@ -101,6 +102,7 @@
     }
 
     function drawBoss(b) {
+      if (common.art && common.art.drawBossSprite && common.art.drawBossSprite(ctx, b.x, b.y, b.r, b.t, b.flash > 0)) return;
       ctx.save(); ctx.translate(b.x, b.y);
       const r = b.r;
       ctx.fillStyle = b.flash > 0 ? '#fff' : '#7a5ba8';

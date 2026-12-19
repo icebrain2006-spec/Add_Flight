@@ -152,7 +152,7 @@
           isBad: isStorm,
           x: rnd(34, W - 34),
           y: -24,
-          vy: (rnd(135, 195) + Math.min(level, 25) * 2.2) * 0.8, // 낙하 속도 20% 완화
+          vy: (rnd(135, 195) + Math.min(level, 25) * 2.2) * 0.64, // 낙하 속도 20% 추가 완화 (기존 대비 36% 감속)
           r: isStorm ? 18 : 16,
           t: rnd(0, 5)
         });
@@ -266,36 +266,24 @@
       }
     }
 
-    // 바구니를 든 이서 캐릭터 그리기 (1단계 액션용)
+    // 바구니를 든 이서 캐릭터 그리기 (나노 바나나 고퀄리티 스프라이트!)
     function drawBasketCharacter(x, y) {
       if (basketInv > 0 && Math.floor(time * 16) % 2 === 0) return;
+      if (common.art && common.art.drawYiseoBasket && common.art.drawYiseoBasket(ctx, x, y - 6, 1.0, time)) {
+        return;
+      }
       ctx.save();
       ctx.translate(x, y);
-
-      // 뒤에 서 있는 이서 캐릭터
       if (common.art && common.art.drawYiseo) {
         common.art.drawYiseo(ctx, 0, -24, 0.86, time, false);
       }
-
-      // 핑크 리본 바구니
       ctx.fillStyle = '#f59f00';
       ctx.beginPath();
-      ctx.moveTo(-30, -4);
-      ctx.lineTo(30, -4);
-      ctx.lineTo(22, 20);
-      ctx.lineTo(-22, 20);
-      ctx.closePath();
-      ctx.fill();
-
-      // 바구니 무늬 & 테두리
-      ctx.strokeStyle = '#d9480f';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = '#ff6fa8';
-      rrect(-33, -9, 66, 9, 4.5);
-      ctx.fillStyle = '#fff0f6';
-      heart(0, 7, 6);
-
+      ctx.moveTo(-30, -4); ctx.lineTo(30, -4); ctx.lineTo(22, 20); ctx.lineTo(-22, 20);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#d9480f'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#ff6fa8'; rrect(-33, -9, 66, 9, 4.5);
+      ctx.fillStyle = '#fff0f6'; heart(0, 7, 6);
       ctx.restore();
     }
 

@@ -18,6 +18,41 @@
     carImg = new Image(); carImg.onload = () => { carReady = true; }; carImg.src = 'yiseo_car.png';
   }
 
+  // 나노 바나나 고퀄리티 3D 스프라이트 17종 일괄 프리로더
+  const SPRITES = {};
+  const SPRITE_LIST = [
+    ['yiseo_basket', 'sprites/yiseo_basket.png'],
+    ['pet_bunny',    'sprites/pet_bunny.png'],
+    ['pet_chick',    'sprites/pet_chick.png'],
+    ['pet_cat',      'sprites/pet_cat.png'],
+    ['pet_bear',     'sprites/pet_bear.png'],
+    ['pet_fox',      'sprites/pet_fox.png'],
+    ['pet_puppy',    'sprites/pet_puppy.png'],
+    ['pet_panda',    'sprites/pet_panda.png'],
+    ['pet_sheep',    'sprites/pet_sheep.png'],
+    ['catch_berry',  'sprites/catch_berry.png'],
+    ['catch_peach',  'sprites/catch_peach.png'],
+    ['catch_candy',  'sprites/catch_candy.png'],
+    ['catch_storm',  'sprites/catch_storm.png'],
+    ['enemy_cloud',  'sprites/enemy_cloud.png'],
+    ['enemy_boss',   'sprites/enemy_boss.png'],
+    ['egg_3d',       'sprites/egg_3d.png'],
+    ['heart_gem',    'sprites/heart_gem.png']
+  ];
+  if (typeof Image !== 'undefined') {
+    for (const [key, src] of SPRITE_LIST) {
+      const im = new Image();
+      const rec = { img: im, ready: false };
+      im.onload = () => { rec.ready = true; };
+      im.src = src;
+      SPRITES[key] = rec;
+    }
+  }
+  function getSprite(key) {
+    const r = SPRITES[key];
+    return (r && r.ready) ? r.img : null;
+  }
+
   // 부화 가능한 귀여운 동물 8종
   const ANIMAL_SPECIES = [
     { id: 'bunny', name: '아기 토끼',   emoji: '🐰', color: '#ff9ec4', desc: '깡총깡총 분홍 귀 토끼' },
@@ -726,6 +761,22 @@
     ctx.rotate(rot);
     ctx.scale(sc * sx, sc * sy);
 
+    // 나노 바나나 고퀄리티 3D 동물 스프라이트가 있으면 바로 사용! (악세사리도 자연스럽게 얹힘)
+    const petSp = getSprite('pet_' + petId);
+    if (petSp) {
+      const drawH = 54;
+      const drawW = drawH * (petSp.width / Math.max(1, petSp.height));
+      ctx.drawImage(petSp, -drawW / 2, -drawH * 0.54, drawW, drawH);
+      if (accessory) {
+        ctx.save();
+        ctx.translate(0, -4);
+        drawAccessory(ctx, accessory);
+        ctx.restore();
+      }
+      ctx.restore();
+      return;
+    }
+
     if (petId === 'chick') {
       ctx.fillStyle = '#ffd43b'; ellipse(ctx, -2, -19, 3, 6, -0.3); ellipse(ctx, 3, -18, 2.5, 5, 0.35);
       const flap = Math.sin(t * 14) * 0.3;
@@ -820,7 +871,7 @@
     ctx.restore();
   }
 
-  // 신비한 알 그리기 (crackLevel: 0 ~ 3)
+  // 신비한 알 그리기 (나노 바나나 3D 마법 알 + 부화 균열!)
   function drawEgg(ctx, x, y, sc = 1, t = 0, crackLevel = 0) {
     ctx.save();
     ctx.translate(x, y);
@@ -829,6 +880,26 @@
     // 그림자
     ctx.fillStyle = 'rgba(70, 50, 90, 0.16)';
     ellipse(ctx, 0, 30, 22, 6);
+
+    const eggSp = getSprite('egg_3d');
+    if (eggSp) {
+      const drawH = 66;
+      const drawW = drawH * (eggSp.width / Math.max(1, eggSp.height));
+      ctx.drawImage(eggSp, -drawW / 2, -drawH / 2, drawW, drawH);
+      if (crackLevel >= 1) {
+        ctx.strokeStyle = '#5f3dc4'; ctx.lineWidth = 2.8; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-4, -14); ctx.lineTo(3, -5); ctx.lineTo(-6, 3);
+        if (crackLevel >= 2) {
+          ctx.lineTo(7, 10); ctx.lineTo(-2, 19);
+          ctx.moveTo(3, -5); ctx.lineTo(14, -10);
+        }
+        ctx.stroke();
+      }
+      sparkle(ctx, 18, -22, 6, '#ffe066', 0.5 + Math.sin(t * 5) * 0.5);
+      ctx.restore();
+      return;
+    }
 
     // 알 본체 (부드러운 크림-핑크 그라데이션)
     const g = ctx.createRadialGradient(-8, -10, 4, 0, 0, 34);
@@ -875,8 +946,19 @@
     ctx.restore();
   }
 
-  // 귀여운 과일/별사탕 아이템 (한자 모험 액션 게임용)
+  // 귀여운 과일/별사탕/먹구름 아이템 (나노 바나나 3D 스프라이트!)
   function drawCatchItem(ctx, type, x, y, r, t) {
+    const sp = getSprite('catch_' + type);
+    if (sp) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.sin(t * 4) * 0.14);
+      const drawH = type === 'storm' ? r * 2.5 : r * 2.35;
+      const drawW = drawH * (sp.width / Math.max(1, sp.height));
+      ctx.drawImage(sp, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+      return;
+    }
     ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 4) * 0.15);
     if (type === 'berry') {
       ctx.fillStyle = '#ff4d79';
@@ -977,6 +1059,53 @@
     return false;
   }
 
+  // 한자 모험 1단계용: 나노 바나나 '바구니 든 이서' 스프라이트!
+  function drawYiseoBasket(ctx, x, y, sc = 1, t = 0) {
+    const sp = getSprite('yiseo_basket');
+    if (sp) {
+      ctx.save();
+      const hop = Math.abs(Math.sin(t * 6)) * 2.5;
+      ctx.translate(x, y - hop);
+      ctx.scale(sc, sc);
+      ctx.fillStyle = 'rgba(60, 40, 80, 0.18)';
+      ellipse(ctx, 0, 38, 24, 6);
+      const drawH = 92;
+      const drawW = drawH * (sp.width / Math.max(1, sp.height));
+      ctx.drawImage(sp, -drawW / 2, -drawH * 0.56, drawW, drawH);
+      ctx.restore();
+      return true;
+    }
+    return false;
+  }
+
+  // 수학 슈팅용: 나노 바나나 3D 심술 구름 몬스터 & 거대 보스 몬스터!
+  function drawEnemySprite(ctx, x, y, r, t, isFlash) {
+    const sp = getSprite('enemy_cloud');
+    if (!sp) return false;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.sin(t * 5) * 0.08);
+    if (isFlash) ctx.filter = 'brightness(2.2)';
+    const drawH = r * 2.4;
+    const drawW = drawH * (sp.width / Math.max(1, sp.height));
+    ctx.drawImage(sp, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
+    return true;
+  }
+
+  function drawBossSprite(ctx, x, y, r, t, isFlash) {
+    const sp = getSprite('enemy_boss');
+    if (!sp) return false;
+    ctx.save();
+    ctx.translate(x, y + Math.sin(t * 3) * 4);
+    if (isFlash) ctx.filter = 'brightness(2.0)';
+    const drawH = r * 2.35;
+    const drawW = drawH * (sp.width / Math.max(1, sp.height));
+    ctx.drawImage(sp, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
+    return true;
+  }
+
   const api = {
     ANIMAL_SPECIES,
     ACCESSORIES,
@@ -992,6 +1121,9 @@
     drawYiseo,
     drawYiseoPlane,
     drawYiseoCar,
+    drawYiseoBasket,
+    drawEnemySprite,
+    drawBossSprite,
     drawPet,
     drawAccessory,
     drawEgg,

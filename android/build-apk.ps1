@@ -21,6 +21,7 @@ New-Item -ItemType Directory -Force "$build\assets\www", "$build\classes", "$bui
 
 # 1) 웹 게임 파일 복사 (art.js, 새 3D 아이콘 및 원격 자동 업데이트 URL 설정 포함)
 Copy-Item "$root\index.html", "$root\yiseo_hero.jpg", "$root\yiseo_sprite.png", "$root\yiseo_walk1.png", "$root\yiseo_walk2.png", "$root\yiseo_plane.png", "$root\yiseo_car.png", "$root\sync.js", "$root\art.js", "$root\farm.js", "$root\game.js", "$root\math_game.js", "$root\racing_game.js", "$root\hanja_game.js", "$root\hanja.js", "$root\words.js", "$root\quiz.js", "$root\icon-192.png", "$root\icon-512.png" "$build\assets\www"
+if (Test-Path "$root\sprites") { Copy-Item "$root\sprites" "$build\assets\www\sprites" -Recurse -Force }
 if (Test-Path "$and\remote_url.txt") { Copy-Item "$and\remote_url.txt" "$build\assets\www\remote_url.txt" }
 
 # 2) 리소스 컴파일 + 링크
