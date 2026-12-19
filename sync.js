@@ -10,8 +10,12 @@
     'hanjaping_v1'
   ];
   const CLOUD_CFG_KEY = 'yiseo_cloud_v1';
+  const LOCAL_TS_KEY = 'yiseo_local_updated_at';
   const CODE_PREFIX = 'YISEO1.';
   const DEFAULT_BASE_URL = 'https://icebrain2006-spec.github.io/Add_Flight/';
+  // 기본 연결된 이서 가족 전용 Firebase Realtime Database (모든 기기 자동 동기화!)
+  const DEFAULT_CLOUD_URL = 'https://yiseo-adventure-default-rtdb.asia-southeast1.firebasedatabase.app';
+  const DEFAULT_FAMILY_ID = 'yiseo';
 
   // UTF-8 안전 Base64 URL-safe 인코딩/디코딩
   function toBase64Url(str) {
@@ -205,32 +209,48 @@
     input.click();
   }
 
-  // 4) 선택형 실시간 클라우드 동기화 (Firebase Realtime DB 등 REST JSON 엔드포인트 지원)
+  // 4) 실시간 클라우드 동기화 (기본 Firebase URL 자동 연결 + 스마트 타임스탬프 병합)
   function getCloudConfig() {
     try {
-      return JSON.parse(localStorage.getItem(CLOUD_CFG_KEY) || 'null') || { url: '', familyId: 'yiseo', enabled: false, lastSync: 0 };
-    } catch (e) {
-      return { url: '', familyId: 'yiseo', enabled: false, lastSync: 0 };
-    }
+      const saved = JSON.parse(localStorage.getItem(CLOUD_CFG_KEY) || 'null');
+      if (saved && typeof saved === 'object') {
+        if (!saved.url && saved.enabled !== false) {
+          saved.url = DEFAULT_CLOUD_URL;
+          saved.familyId = saved.familyId || DEFAULT_FAMILY_ID;
+          saved.enabled = true;
+        }
+        return saved;
+      }
+    } catch (e) {}
+    return { url: DEFAULT_CLOUD_URL, familyId: DEFAULT_FAMILY_ID, enabled: true, lastSync: 0 };
   }
 
   function saveCloudConfig(cfg) {
     try { localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
   }
 
+  function getLocalUpdatedAt() {
+    try { return Number(localStorage.getItem(LOCAL_TS_KEY) || '0') || 0; } catch (e) { return 0; }
+  }
+
+  function markLocalUpdated(ts) {
+    try { localStorage.setItem(LOCAL_TS_KEY, String(ts || Date.now())); } catch (e) {}
+  }
+
   function buildCloudEndpoint(cfg) {
     if (!cfg || !cfg.url) return null;
     const base = cfg.url.replace(/\/+$/, '');
-    const fam = (cfg.familyId || 'yiseo').replace(/[^a-zA-Z0-9_-]/g, '');
+    const fam = (cfg.familyId || DEFAULT_FAMILY_ID).replace(/[^a-zA-Z0-9_-]/g, '');
     return `${base}/yiseo_sync/${fam}.json`;
   }
 
   let pushTimer = null;
   function scheduleCloudPush() {
+    markLocalUpdated(Date.now());
     const cfg = getCloudConfig();
     if (!cfg.enabled || !cfg.url) return;
     if (pushTimer) clearTimeout(pushTimer);
-    pushTimer = setTimeout(() => { pushCloud().catch(() => {}); }, 1500);
+    pushTimer = setTimeout(() => { pushCloud().catch(() => {}); }, 1200);
   }
 
   async function pushCloud() {
@@ -238,12 +258,15 @@
     const ep = buildCloudEndpoint(cfg);
     if (!ep) return { ok: false, reason: '클라우드 URL이 설정되지 않았습니다.' };
     const snap = exportState();
+    const localTs = getLocalUpdatedAt();
+    if (localTs > snap.updatedAt) snap.updatedAt = localTs;
     const res = await fetch(ep, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(snap)
     });
     if (!res.ok) throw new Error('클라우드 저장 실패 (' + res.status + ')');
+    markLocalUpdated(snap.updatedAt);
     cfg.lastSync = Date.now();
     saveCloudConfig(cfg);
     return { ok: true, updatedAt: snap.updatedAt };
@@ -258,9 +281,45 @@
     const snap = await res.json();
     if (!snap || !snap.data) return { ok: false, reason: '클라우드에 저장된 데이터가 아직 없습니다.' };
     const summary = applyState(snap);
+    markLocalUpdated(snap.updatedAt || Date.now());
     cfg.lastSync = Date.now();
     saveCloudConfig(cfg);
-    return { ok: true, summary };
+    return { ok: true, summary, updatedAt: snap.updatedAt || 0 };
+  }
+
+  // 앱 시작 시 스마트 양방향 동기화: 클라우드가 더 최신이면 자동 적용, 로컬이 더 최신이면 업로드!
+  async function syncOnStartup() {
+    const cfg = getCloudConfig();
+    if (!cfg.enabled || !cfg.url) return { action: 'disabled' };
+    const ep = buildCloudEndpoint(cfg);
+    if (!ep) return { action: 'disabled' };
+
+    const res = await fetch(ep, { cache: 'no-store' });
+    if (!res.ok) return { action: 'error', status: res.status };
+    const remote = await res.json();
+    const localTs = getLocalUpdatedAt();
+
+    if (!remote || !remote.data) {
+      // 클라우드가 비어 있으면 현재 로컬 데이터를 클라우드에 업로드
+      if (localTs > 0) {
+        await pushCloud();
+        return { action: 'pushed' };
+      }
+      return { action: 'empty' };
+    }
+
+    const remoteTs = Number(remote.updatedAt || 0);
+    if (remoteTs > localTs) {
+      applyState(remote);
+      markLocalUpdated(remoteTs);
+      cfg.lastSync = Date.now();
+      saveCloudConfig(cfg);
+      return { action: 'pulled', updatedAt: remoteTs, summary: summarizeState(remote) };
+    } else if (localTs > remoteTs) {
+      await pushCloud();
+      return { action: 'pushed', updatedAt: localTs };
+    }
+    return { action: 'up-to-date' };
   }
 
   const api = {
@@ -281,7 +340,8 @@
     saveCloudConfig,
     scheduleCloudPush,
     pushCloud,
-    pullCloud
+    pullCloud,
+    syncOnStartup
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -97,14 +97,19 @@
     syncNoticeT = 2.6;
   }
 
-  // 클라우드 자동 동기화가 켜져 있으면 앱 시작 시 최신 데이터 자동 확인
+  // 앱 시작 시 Firebase 클라우드와 자동 스마트 동기화!
   if (Sync && !pendingUrlRestore) {
-    const cCfg = Sync.getCloudConfig();
-    if (cCfg.enabled && cCfg.url) {
-      Sync.pullCloud().then((r) => {
-        if (r && r.ok) showSyncNotice('☁️ 클라우드에서 최신 데이터를 불러왔어요!');
-      }).catch(() => {});
-    }
+    Sync.syncOnStartup().then((r) => {
+      if (r && r.action === 'pulled') {
+        const lastReload = sessionStorage.getItem('yiseo_synced_ts');
+        if (String(r.updatedAt) !== lastReload) {
+          sessionStorage.setItem('yiseo_synced_ts', String(r.updatedAt));
+          location.reload();
+        } else {
+          showSyncNotice('☁️ 클라우드 최신 데이터 동기화 완료!');
+        }
+      }
+    }).catch(() => {});
   }
 
   // 오직 문제 정답 시에만 호출!
@@ -520,7 +525,7 @@
       syncModalOpen = true;
     }, '#74c0fc', '#ffffff');
 
-    text('v3.3.0', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
+    text('v3.3.1', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
   }
 
   // 플로팅 포인트, 새 알 배너, 1000P 간식 당첨 팝업 오버레이

@@ -203,3 +203,9 @@
 - **검증 및 배포**:
   - `tests/sync.test.js` 단위 테스트 및 전체 E2E 테스트 100% 통과.
   - GitHub Pages 자동 배포 완료 (`v3.3.0`).
+
+## 2026-12-19 Firebase Realtime Database 기본 자동 동기화 연동 (v3.3.1)
+- **조치**:
+  - `yiseo-adventure` Firebase Realtime Database URL(`https://yiseo-adventure-default-rtdb.asia-southeast1.firebasedatabase.app`)을 `sync.js` 기본값으로 내장.
+  - 앱 실행 시 타임스탬프 기반 양방향 스마트 동기화(`syncOnStartup`) 적용: 클라우드가 최신이면 자동 불러오기+화면 갱신, 로컬이 최신이면 자동 업로드.
+  - 라이브 Firebase PUT/GET/DELETE 테스트 통과 및 GitHub Pages 자동 배포 완료 (`v3.3.1`).
