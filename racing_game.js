@@ -173,43 +173,27 @@
       }
     }
 
-    // 탐험가 카트 그리기
+    // 나노 바나나 고퀄리티 레이싱카 + 이서 그리기
     function drawCart(x, y, t) {
+      const lean = clamp((targetX - cartX) * 0.0032, -0.22, 0.22);
+      if (common.art && common.art.drawYiseoCar && common.art.drawYiseoCar(ctx, x, y, 1.0, t, state === 'play' ? lean : 0)) {
+        // 작은 배기구 연기 효과
+        if (state === 'play' && Math.random() < 0.32) {
+          spawnParticles(x + rand(-12, 12), y + 36, 'rgba(255,215,235,0.6)', 1);
+        }
+        return;
+      }
+
+      // 로딩 전 폴백 벡터 카트
       ctx.save();
       ctx.translate(x, y);
-
-      // 카트 그림자
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
       ellipse(0, 18, 30, 10);
-
-      // 카트 본체 (분홍빛 스포츠 레이서)
       ctx.fillStyle = '#ff6da6';
       rrect(-26, -10, 52, 28, 12);
       ctx.fillStyle = '#ff8ec0';
       rrect(-22, -6, 44, 20, 8);
-
-      // 바퀴 4개
-      ctx.fillStyle = '#3a2042';
-      rrect(-29, -12, 7, 14, 3);
-      rrect(22, -12, 7, 14, 3);
-      rrect(-29, 6, 7, 14, 3);
-      rrect(22, 6, 7, 14, 3);
-
-      // 헤드라이트 (노란 별빛)
-      ctx.fillStyle = '#ffe978';
-      circle(-16, -9, 4);
-      circle(16, -9, 4);
-
-      // 탑승한 이서 캐릭터 (첨부 캐릭터!)
-      if (common.art && common.art.drawYiseo) {
-        common.art.drawYiseo(ctx, 0, -22, 0.78, t, false);
-      }
-
-      // 작은 배기구 연기 효과
-      if (Math.random() < 0.3) {
-        spawnParticles(x + rand(-10, 10), y + 16, 'rgba(255,200,230,0.5)', 1);
-      }
-
+      if (common.art && common.art.drawYiseo) common.art.drawYiseo(ctx, 0, -22, 0.78, t, false);
       ctx.restore();
     }
 

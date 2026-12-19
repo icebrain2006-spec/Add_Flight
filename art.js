@@ -8,12 +8,14 @@
   let walk1Img = null, walk1Ready = false;
   let walk2Img = null, walk2Ready = false;
   let planeImg = null, planeReady = false;
+  let carImg = null, carReady = false;
   if (typeof Image !== 'undefined') {
     heroImg = new Image(); heroImg.onload = () => { heroReady = true; }; heroImg.src = 'yiseo_hero.jpg';
     spriteImg = new Image(); spriteImg.onload = () => { spriteReady = true; }; spriteImg.src = 'yiseo_sprite.png';
     walk1Img = new Image(); walk1Img.onload = () => { walk1Ready = true; }; walk1Img.src = 'yiseo_walk1.png';
     walk2Img = new Image(); walk2Img.onload = () => { walk2Ready = true; }; walk2Img.src = 'yiseo_walk2.png';
     planeImg = new Image(); planeImg.onload = () => { planeReady = true; }; planeImg.src = 'yiseo_plane.png';
+    carImg = new Image(); carImg.onload = () => { carReady = true; }; carImg.src = 'yiseo_car.png';
   }
 
   // 부화 가능한 귀여운 동물 8종
@@ -951,6 +953,30 @@
     drawYiseo(ctx, x, y, sc, t, blink);
   }
 
+  // 영어 레이싱용: 나노 바나나로 제작한 '레이싱카에 탄 이서' 스프라이트 + 드리프트 틸트!
+  function drawYiseoCar(ctx, x, y, sc = 1, t = 0, lean = 0) {
+    if (carReady && carImg) {
+      ctx.save();
+      const vibY = Math.sin(t * 28) * 1.1;
+      ctx.translate(x, y + vibY);
+      ctx.rotate(lean);
+      ctx.scale(sc, sc);
+
+      const drawH = 92;
+      const drawW = drawH * (carImg.width / Math.max(1, carImg.height));
+
+      // 부드러운 자동차 그림자
+      ctx.fillStyle = 'rgba(30, 20, 45, 0.25)';
+      ellipse(ctx, 0, drawH * 0.12, drawW * 0.44, drawH * 0.42);
+
+      // 레이싱카 탄 이서 본체
+      ctx.drawImage(carImg, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+      return true;
+    }
+    return false;
+  }
+
   const api = {
     ANIMAL_SPECIES,
     ACCESSORIES,
@@ -965,6 +991,7 @@
     drawYiseoPortrait,
     drawYiseo,
     drawYiseoPlane,
+    drawYiseoCar,
     drawPet,
     drawAccessory,
     drawEgg,
