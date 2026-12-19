@@ -76,10 +76,12 @@
       return Math.max(0, 3 - (save.todayFails || 0));
     }
 
-    // 메인 캐릭터 그리기 (첨부 캐릭터 이서 + 별 마법봉!)
+    // 메인 캐릭터 그리기 (나노 바나나 '마법 비행기에 탄 이서'!)
     function drawPlayer(x, y, t, blink) {
       if (blink) return;
-      if (common.art && common.art.drawYiseo) {
+      if (common.art && common.art.drawYiseoPlane) {
+        common.art.drawYiseoPlane(ctx, x, y, 1.0, t, false);
+      } else if (common.art && common.art.drawYiseo) {
         common.art.drawYiseo(ctx, x, y, 1.08, t, false);
       }
     }
@@ -211,8 +213,14 @@
       fireT -= dt;
       if (fireT <= 0) {
         fireT = 0.16;
-        const shots = power > 0 ? [-1, 0, 1] : [0];
-        for (const s of shots) bullets.push({ x: p.x + s * 10, y: p.y - 22, vx: s * 70, vy: -500, r: 6 });
+        // 비행기 앞코(기수) 및 파워업 시 양쪽 날개에서 총알 발사!
+        if (power > 0) {
+          bullets.push({ x: p.x,      y: p.y - 44, vx: 0,   vy: -520, r: 6.5 });
+          bullets.push({ x: p.x - 24, y: p.y - 16, vx: -65, vy: -500, r: 6 });
+          bullets.push({ x: p.x + 24, y: p.y - 16, vx: 65,  vy: -500, r: 6 });
+        } else {
+          bullets.push({ x: p.x,      y: p.y - 44, vx: 0,   vy: -520, r: 6.5 });
+        }
       }
 
       if (kills < target) {

@@ -7,11 +7,13 @@
   let spriteImg = null, spriteReady = false;
   let walk1Img = null, walk1Ready = false;
   let walk2Img = null, walk2Ready = false;
+  let planeImg = null, planeReady = false;
   if (typeof Image !== 'undefined') {
     heroImg = new Image(); heroImg.onload = () => { heroReady = true; }; heroImg.src = 'yiseo_hero.jpg';
     spriteImg = new Image(); spriteImg.onload = () => { spriteReady = true; }; spriteImg.src = 'yiseo_sprite.png';
     walk1Img = new Image(); walk1Img.onload = () => { walk1Ready = true; }; walk1Img.src = 'yiseo_walk1.png';
     walk2Img = new Image(); walk2Img.onload = () => { walk2Ready = true; }; walk2Img.src = 'yiseo_walk2.png';
+    planeImg = new Image(); planeImg.onload = () => { planeReady = true; }; planeImg.src = 'yiseo_plane.png';
   }
 
   // 부화 가능한 귀여운 동물 8종
@@ -906,6 +908,49 @@
     ctx.restore();
   }
 
+  // 숫자 모험 슈팅용: 나노 바나나로 제작한 '마법 비행기에 탄 이서' 스프라이트 + 부스터 애니메이션!
+  function drawYiseoPlane(ctx, x, y, sc = 1, t = 0, blink = false) {
+    if (blink) return;
+    if (planeReady && planeImg) {
+      ctx.save();
+      const hoverY = Math.sin(t * 7) * 2.5;
+      const tilt = Math.sin(t * 4.2) * 0.04;
+      ctx.translate(x, y + hoverY);
+      ctx.rotate(tilt);
+      ctx.scale(sc, sc);
+
+      const drawH = 92;
+      const drawW = drawH * (planeImg.width / Math.max(1, planeImg.height));
+
+      // 꼬리 엔진 파스텔 부스터 불꽃
+      const flameLen = 11 + Math.sin(t * 36) * 4;
+      ctx.fillStyle = 'rgba(255, 212, 59, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(-7, drawH * 0.42);
+      ctx.lineTo(0, drawH * 0.42 + flameLen);
+      ctx.lineTo(7, drawH * 0.42);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 133, 192, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(-4, drawH * 0.42);
+      ctx.lineTo(0, drawH * 0.42 + flameLen * 0.65);
+      ctx.lineTo(4, drawH * 0.42);
+      ctx.closePath();
+      ctx.fill();
+
+      // 비행기 탄 이서 스프라이트 본체
+      ctx.drawImage(planeImg, -drawW / 2, -drawH / 2, drawW, drawH);
+
+      // 앞코(기수) 총구 발사 반짝임
+      sparkle(ctx, 0, -drawH * 0.47, 5 + Math.sin(t * 24) * 2.5, '#fff3bf', 0.85);
+      ctx.restore();
+      return;
+    }
+    // 로딩 전 폴백
+    drawYiseo(ctx, x, y, sc, t, blink);
+  }
+
   const api = {
     ANIMAL_SPECIES,
     ACCESSORIES,
@@ -919,6 +964,7 @@
     drawDynamicBackdrop,
     drawYiseoPortrait,
     drawYiseo,
+    drawYiseoPlane,
     drawPet,
     drawAccessory,
     drawEgg,
