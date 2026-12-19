@@ -6,6 +6,7 @@
   const cv = document.getElementById('game');
   const ctx = cv.getContext('2d');
   const Art = window.CuteArt;
+  const Sync = window.YiseoSync;
 
   let scale = 1;
   let lastW = 0, lastH = 0;
@@ -59,6 +60,7 @@
 
   function persistHub() {
     try { localStorage.setItem(HUB_SAVE_KEY, JSON.stringify(hubSave)); } catch (e) {}
+    if (Sync) Sync.scheduleCloudPush();
   }
 
   function checkHubDaily() {
@@ -81,10 +83,29 @@
     persistHub();
   }
 
-  // 플로팅 포인트, 새 알 배너, 1000P 간식 당첨 모달
+  // 플로팅 포인트, 새 알 배너, 1000P 간식 당첨 모달, 저장/공유 팝업
   const floatingTexts = [];
   let eggBanner = null;      // { timer }
   let snackModal = null;     // { count, t }
+  let syncModalOpen = false;
+  let syncNotice = '';
+  let syncNoticeT = 0;
+  let pendingUrlRestore = Sync ? Sync.getPendingUrlRestore() : null;
+
+  function showSyncNotice(msg) {
+    syncNotice = msg;
+    syncNoticeT = 2.6;
+  }
+
+  // 클라우드 자동 동기화가 켜져 있으면 앱 시작 시 최신 데이터 자동 확인
+  if (Sync && !pendingUrlRestore) {
+    const cCfg = Sync.getCloudConfig();
+    if (cCfg.enabled && cCfg.url) {
+      Sync.pullCloud().then((r) => {
+        if (r && r.ok) showSyncNotice('☁️ 클라우드에서 최신 데이터를 불러왔어요!');
+      }).catch(() => {});
+    }
+  }
 
   // 오직 문제 정답 시에만 호출!
   function addPoints(amount, x = W / 2, y = 160) {
@@ -494,8 +515,12 @@
       setMode('farm');
     }, '#40c057', '#ffffff');
 
-    // 7. 버전만 아주 심플하게
-    text('v3.2.0', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
+    // 7. 버전만 아주 심플하게 & 우측 상단 ☁️ 저장/공유 미니 버튼
+    button(W - 50, 12, 38, 36, '☁️', () => {
+      syncModalOpen = true;
+    }, '#74c0fc', '#ffffff');
+
+    text('v3.3.0', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
   }
 
   // 플로팅 포인트, 새 알 배너, 1000P 간식 당첨 팝업 오버레이
@@ -562,6 +587,130 @@
       }, '#ff6fa8', '#ffffff');
       ctx.restore();
     }
+
+    // ☁️ 데이터 저장 & 공유 팝업
+    if (syncModalOpen && Sync) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(20, 15, 40, 0.62)';
+      ctx.fillRect(0, 0, W, H);
+      panel(78, 480, 326);
+
+      text('☁️ 데이터 저장 · 공유', W / 2, 110, 21, '#5f3dc4', 'center', null, 800);
+      const sum = Sync.summarizeState(Sync.exportState());
+      text(`⭐${sum.points}P · 🥚${sum.eggs}개 · 🐾${sum.animals}마리 · Lv.${sum.mathLv}/${sum.racingLv}/${sum.hanjaLv}`, W / 2, 136, 11.5, '#d63384', 'center', null, 700);
+
+      // 1) 원클릭 공유 링크 복사 (카톡으로 다른 폰에 보내기 최고!)
+      button(34, 158, 292, 54, '🔗 공유 링크 복사 (카톡 전송)', () => {
+        const url = Sync.exportShareUrl();
+        Sync.copyText(url).then((ok) => {
+          showSyncNotice(ok ? '✅ 공유 링크 복사 완료! 카톡으로 보내세요' : '복사 실패 — 코드 복사를 이용하세요');
+        });
+      }, '#ff6fa8', '#ffffff', '다른 폰에서 링크만 누르면 바로 복원!');
+
+      // 2) 백업 코드 복사 / 붙여넣기
+      button(34, 224, 142, 52, '📋 코드 복사', () => {
+        const code = Sync.exportCode();
+        Sync.copyText(code).then((ok) => {
+          showSyncNotice(ok ? '✅ 백업 코드가 복사되었어요!' : '복사에 실패했어요');
+        });
+      }, '#845ef7', '#ffffff');
+
+      button(184, 224, 142, 52, '📥 코드 입력', () => {
+        const inp = window.prompt('공유 코드(YISEO1...) 또는 공유 링크를 붙여넣으세요:');
+        if (!inp) return;
+        try {
+          Sync.importCode(inp);
+          alert('데이터를 성공적으로 불러왔어요! 화면을 새로고침합니다.');
+          location.reload();
+        } catch (err) {
+          showSyncNotice('❌ ' + (err.message || '코드 형식이 올바르지 않아요'));
+        }
+      }, '#4dabf7', '#ffffff');
+
+      // 3) 파일 저장 / 불러오기
+      button(34, 288, 142, 50, '💾 파일 백업', () => {
+        Sync.downloadBackupFile();
+        showSyncNotice('✅ 백업 파일(.json)을 저장했어요!');
+      }, '#40c057', '#ffffff');
+
+      button(184, 288, 142, 50, '📂 파일 복원', () => {
+        Sync.pickAndImportFile(() => {
+          alert('백업 파일을 불러왔어요! 화면을 새로고침합니다.');
+          location.reload();
+        }, (msg) => showSyncNotice('❌ ' + msg));
+      }, '#20c997', '#ffffff');
+
+      // 4) 실시간 클라우드 동기화 (선택: Firebase RTDB URL 연결)
+      const cCfg = Sync.getCloudConfig();
+      const cloudLabel = cCfg.enabled && cCfg.url ? '☁️ 클라우드 연결됨 (수동 동기화)' : '☁️ 실시간 클라우드 연결 (선택)';
+      button(34, 350, 292, 52, cloudLabel, () => {
+        if (cCfg.enabled && cCfg.url) {
+          Sync.pushCloud().then(() => showSyncNotice('☁️ 클라우드에 저장했어요!')).catch((e) => showSyncNotice('❌ ' + e.message));
+        } else {
+          const url = window.prompt('Firebase Realtime DB URL을 입력하세요\n(예: https://my-app-default-rtdb.firebaseio.com)', cCfg.url || '');
+          if (!url) return;
+          const fam = window.prompt('가족 공유 방 이름 (영문/숫자, 예: yiseo)', cCfg.familyId || 'yiseo') || 'yiseo';
+          Sync.saveCloudConfig({ url: url.trim(), familyId: fam.trim(), enabled: true, lastSync: 0 });
+          Sync.pushCloud().then(() => showSyncNotice('✅ 클라우드 자동 동기화 연결 완료!')).catch((e) => showSyncNotice('❌ ' + e.message));
+        }
+      }, '#ffa94d', '#ffffff', cCfg.enabled ? `방 이름: ${cCfg.familyId}` : '여러 기기 자동 동기화 (Firebase 무료 DB)');
+
+      if (cCfg.enabled && cCfg.url) {
+        button(34, 412, 142, 42, '⬇️ 클라우드 받기', () => {
+          Sync.pullCloud().then((r) => {
+            if (r.ok) { alert('클라우드 데이터를 불러왔어요!'); location.reload(); }
+            else showSyncNotice(r.reason);
+          }).catch((e) => showSyncNotice('❌ ' + e.message));
+        }, '#74c0fc', '#ffffff');
+        button(184, 412, 142, 42, '연결 해제', () => {
+          Sync.saveCloudConfig({ url: '', familyId: 'yiseo', enabled: false, lastSync: 0 });
+          showSyncNotice('클라우드 연결을 해제했어요');
+        }, '#adb5bd', '#ffffff');
+      }
+
+      button(90, 496, 180, 46, '닫기', () => { syncModalOpen = false; }, '#adb5bd', '#ffffff');
+      ctx.restore();
+    }
+
+    // 🎁 공유 링크(#restore=...)로 열었을 때 원클릭 복원 확인 팝업!
+    if (pendingUrlRestore && Sync) {
+      const s = pendingUrlRestore.summary;
+      ctx.save();
+      ctx.fillStyle = 'rgba(20, 15, 40, 0.72)';
+      ctx.fillRect(0, 0, W, H);
+      panel(150, 320, 320);
+
+      text('🎁 공유된 이서 데이터 발견!', W / 2, 192, 20, '#d63384', 'center', null, 800);
+      ctx.fillStyle = '#fff9db';
+      rrect(36, 218, W - 72, 108, 16);
+      ctx.strokeStyle = '#fcc419'; ctx.lineWidth = 2; ctx.stroke();
+      text(`⭐ 포인트: ${s.points} P`, W / 2, 242, 16, '#d9480f', 'center', null, 800);
+      text(`🥚 알: ${s.eggs}개  |  🐾 동물 친구: ${s.animals}마리`, W / 2, 272, 14, '#099268', 'center', null, 700);
+      text(`레벨: 숫자 Lv.${s.mathLv} · 영어 Lv.${s.racingLv} · 한자 Lv.${s.hanjaLv}`, W / 2, 302, 12.5, '#5f3dc4', 'center', null, 700);
+
+      button(44, 344, 272, 54, '✅ 이 데이터 불러오기!', () => {
+        Sync.applyState(pendingUrlRestore.snapshot);
+        Sync.clearUrlHash();
+        pendingUrlRestore = null;
+        location.reload();
+      }, '#40c057', '#ffffff');
+
+      button(95, 410, 170, 42, '취소 (유지하기)', () => {
+        Sync.clearUrlHash();
+        pendingUrlRestore = null;
+      }, '#adb5bd', '#ffffff');
+      ctx.restore();
+    }
+
+    // 토스트 알림 배너
+    if (syncNoticeT > 0 && syncNotice) {
+      syncNoticeT -= dt;
+      ctx.save();
+      ctx.fillStyle = 'rgba(40, 30, 65, 0.9)';
+      rrect(22, H - 84, W - 44, 42, 14);
+      text(syncNotice, W / 2, H - 63, 12.5, '#ffffff', 'center', null, 700);
+      ctx.restore();
+    }
   }
 
   // ---------- 메인 루프 ----------
@@ -608,12 +757,12 @@
         return;
       }
     }
-    if (snackModal) return;
+    if (snackModal || syncModalOpen || pendingUrlRestore) return;
     if (activeGame && activeGame.onPointerDown) activeGame.onPointerDown(p);
   }
 
   function handlePointerMove(e) {
-    if (snackModal || !activeGame || !activeGame.onPointerMove) return;
+    if (snackModal || syncModalOpen || pendingUrlRestore || !activeGame || !activeGame.onPointerMove) return;
     activeGame.onPointerMove(getCanvasPos(e));
   }
 
@@ -627,6 +776,8 @@
   cv.addEventListener('pointercancel', handlePointerUp);
 
   function handleBack() {
+    if (pendingUrlRestore) { Sync.clearUrlHash(); pendingUrlRestore = null; return true; }
+    if (syncModalOpen) { syncModalOpen = false; return true; }
     if (snackModal) { snackModal = null; return true; }
     if (activeGame && activeGame.back) {
       if (activeGame.back()) return true;

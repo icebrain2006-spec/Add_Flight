@@ -27,6 +27,7 @@
 
     function persist() {
       try { localStorage.setItem(SAVE_KEY, JSON.stringify(farmSave)); } catch (e) {}
+      if (window.YiseoSync) window.YiseoSync.scheduleCloudPush();
     }
     persist();
 
