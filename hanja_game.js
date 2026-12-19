@@ -152,7 +152,7 @@
           isBad: isStorm,
           x: rnd(34, W - 34),
           y: -24,
-          vy: rnd(135, 195) + Math.min(level, 25) * 2.2,
+          vy: (rnd(135, 195) + Math.min(level, 25) * 2.2) * 0.8, // 낙하 속도 20% 완화
           r: isStorm ? 18 : 16,
           t: rnd(0, 5)
         });

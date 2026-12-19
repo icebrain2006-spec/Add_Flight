@@ -209,3 +209,6 @@
   - `yiseo-adventure` Firebase Realtime Database URL(`https://yiseo-adventure-default-rtdb.asia-southeast1.firebasedatabase.app`)을 `sync.js` 기본값으로 내장.
   - 앱 실행 시 타임스탬프 기반 양방향 스마트 동기화(`syncOnStartup`) 적용: 클라우드가 최신이면 자동 불러오기+화면 갱신, 로컬이 최신이면 자동 업로드.
   - 라이브 Firebase PUT/GET/DELETE 테스트 통과 및 GitHub Pages 자동 배포 완료 (`v3.3.1`).
+
+## 2026-12-19 한자 모험 낙하 속도 20% 감속 (v3.3.2)
+- **조치**: `hanja_game.js` 1단계 과일·별사탕·먹구름 낙하 속도(`vy`)에 `0.8` 배수를 적용해 기존 대비 정확히 20% 완화하고 GitHub Pages 자동 배포(`v3.3.2`).
