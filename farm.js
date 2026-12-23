@@ -694,7 +694,15 @@
           const isEquipped = selAnimal.accessory === acc.id;
           const bg = isEquipped ? '#ff6fa8' : (isOwned ? '#51cf66' : '#74c0fc');
           const sub = isEquipped ? '장착 중 (해제)' : (isOwned ? '보유 중 (무료)' : `${acc.price} P`);
-          button(bx, by, 142, 74, `${acc.emoji} ${acc.name}`, () => equipAccessory(acc.id), bg, '#ffffff', sub);
+          // 버튼 본체 + 동물에 실제 씌워지는 것과 100% 동일한 악세사리 아이콘 렌더링!
+          button(bx, by, 142, 74, `     ${acc.name}`, () => equipAccessory(acc.id), bg, '#ffffff', `     ${sub}`);
+          if (Art.drawAccessoryIcon) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(255,255,255,0.9)';
+            circle(bx + 28, by + 36, 19);
+            Art.drawAccessoryIcon(ctx, acc.id, bx + 28, by + 37, 0.92);
+            ctx.restore();
+          }
         });
 
         button(90, 464, 180, 48, '닫기', () => { accShopOpen = false; }, '#adb5bd', '#ffffff');

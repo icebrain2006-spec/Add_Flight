@@ -689,44 +689,165 @@
     ctx.stroke();
   }
 
-  // 동물 악세사리 렌더링 (동물 로컬 좌표계에서 호출)
+  // 6종 입체 악세사리 통합 드로잉 (상점 미리보기와 동물 착용이 100% 동일한 디자인!)
+  function renderAccessoryShape(ctx, accId) {
+    if (accId === 'crown') {
+      // 👑 3D 입체 보석 황금 왕관 (둥근 끝방울 + 보석 3개 + 하단 밴드)
+      const g = ctx.createLinearGradient(0, -14, 0, 8);
+      g.addColorStop(0, '#fff3bf');
+      g.addColorStop(0.45, '#ffd43b');
+      g.addColorStop(1, '#f08c00');
+      ctx.fillStyle = g;
+      ctx.strokeStyle = '#c96f00';
+      ctx.lineWidth = 1.6;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-12, 6);
+      ctx.lineTo(-14, -8);
+      ctx.lineTo(-6, -1);
+      ctx.lineTo(0, -12);
+      ctx.lineTo(6, -1);
+      ctx.lineTo(14, -8);
+      ctx.lineTo(12, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 꼭짓점 황금 구슬 3개
+      ctx.fillStyle = '#ffe066';
+      circle(ctx, -14, -9.5, 2.5); ctx.stroke();
+      circle(ctx, 0, -13.5, 3.0); ctx.stroke();
+      circle(ctx, 14, -9.5, 2.5); ctx.stroke();
+
+      // 하단 입체 띠 & 루비·사파이어 보석
+      ctx.fillStyle = '#f59f00';
+      ctx.fillRect(-11.5, 2.5, 23, 3.5);
+      ctx.fillStyle = '#ff4d79'; circle(ctx, 0, 1.5, 2.7);
+      ctx.fillStyle = '#4dabf7'; circle(ctx, -7, 2, 2.0); circle(ctx, 7, 2, 2.0);
+      ctx.fillStyle = '#ffffff'; circle(ctx, -0.7, 0.7, 0.9);
+    } else if (accId === 'ribbon') {
+      // 🎀 사랑스러운 3D 핑크 리본 (풍성한 고리 + 매듭 + 찰랑이는 꼬리 2가닥!)
+      // 아래로 내려온 리본 꼬리 2가닥
+      ctx.fillStyle = '#e64980';
+      ctx.strokeStyle = '#a61e4d';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-2, 1); ctx.lineTo(-10, 11); ctx.lineTo(-5, 9.5); ctx.lineTo(-4, 13); ctx.lineTo(0, 3);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(2, 1); ctx.lineTo(10, 11); ctx.lineTo(5, 9.5); ctx.lineTo(4, 13); ctx.lineTo(0, 3);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // 풍성한 좌우 리본 날개
+      const g = ctx.createLinearGradient(0, -9, 0, 6);
+      g.addColorStop(0, '#ffadd2');
+      g.addColorStop(0.5, '#ff6fa8');
+      g.addColorStop(1, '#d6336c');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(-6, -10, -16, -9, -15, 0);
+      ctx.bezierCurveTo(-15, 8, -6, 7, 0, 1);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(6, -10, 16, -9, 15, 0);
+      ctx.bezierCurveTo(15, 8, 6, 7, 0, 1);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // 광택 하이라이트 + 중앙 둥근 매듭
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ellipse(ctx, -8.5, -2.5, 3.2, 1.5, -0.2);
+      ellipse(ctx, 8.5, -2.5, 3.2, 1.5, 0.2);
+      ctx.fillStyle = '#ff85c0';
+      circle(ctx, 0, 0.5, 4.2); ctx.stroke();
+      ctx.fillStyle = '#fff0f6';
+      circle(ctx, -1, -0.8, 1.3);
+    } else if (accId === 'hat') {
+      // 🎩 3D 보라 마법사 모자 + 황금 별 띠
+      ctx.fillStyle = '#5f3dc4';
+      ctx.strokeStyle = '#3b2085'; ctx.lineWidth = 1.4;
+      ellipse(ctx, 0, 6, 17, 4.8); ctx.stroke();
+      const g = ctx.createLinearGradient(0, -16, 0, 6);
+      g.addColorStop(0, '#9775fa'); g.addColorStop(1, '#5f3dc4');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(-10, 5); ctx.quadraticCurveTo(-4, -8, 2, -16);
+      ctx.quadraticCurveTo(8, -4, 10, 5);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      // 황금 띠 + 별 장식
+      ctx.fillStyle = '#ffd43b';
+      ellipse(ctx, 0, 3.5, 10.2, 2.4);
+      sparkle(ctx, 0, 2, 4.5, '#fff3bf', 1);
+    } else if (accId === 'glasses') {
+      // 🕶️ 진짜 별 모양 황금 선글라스!
+      function starLens(cx, cy, r) {
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const rr = i % 2 === 0 ? r : r * 0.52;
+          const a = (i * Math.PI) / 5 - Math.PI / 2;
+          if (i === 0) ctx.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+          else ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#3b235a'; ctx.fill();
+        ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        circle(ctx, cx - 2, cy - 2, 1.5);
+      }
+      ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(-3, 0); ctx.lineTo(3, 0); ctx.stroke();
+      starLens(-8.5, 0, 8.2);
+      starLens(8.5, 0, 8.2);
+    } else if (accId === 'flower') {
+      // 🌸 3D 핑크 벚꽃 머리핀
+      drawFlower(ctx, 0, 0, 9.5, '#ff85c0', '#ffe066');
+      ctx.fillStyle = '#ffffff'; circle(ctx, -1.2, -1.2, 1.5);
+    } else if (accId === 'scarf') {
+      // 🧣 3D 무지개 니트 목도리
+      ctx.strokeStyle = '#c92a2a'; ctx.lineWidth = 1.2;
+      // 아래로 내려온 끝단
+      ctx.fillStyle = '#ff6b6b';
+      ctx.fillRect(3, 1, 6, 11); ctx.strokeRect(3, 1, 6, 11);
+      ctx.fillStyle = '#ffd43b'; ctx.fillRect(3, 4.5, 6, 3);
+      ctx.fillStyle = '#4dabf7'; ctx.fillRect(3, 8, 6, 3);
+      // 목을 감싸는 몸통
+      const g = ctx.createLinearGradient(-14, 0, 14, 0);
+      g.addColorStop(0, '#ff6b6b'); g.addColorStop(0.35, '#ffd43b');
+      g.addColorStop(0.68, '#69db7c'); g.addColorStop(1, '#4dabf7');
+      ctx.fillStyle = g;
+      ellipse(ctx, 0, 0, 14.5, 4.8);
+      ctx.stroke();
+    }
+  }
+
+  // 악세사리 상점 미리보기용 아이콘 (동물 착용 디자인과 100% 동일!)
+  function drawAccessoryIcon(ctx, accId, x, y, sc = 1.0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(sc, sc);
+    renderAccessoryShape(ctx, accId);
+    ctx.restore();
+    return true;
+  }
+
+  // 동물 악세사리 렌더링 (상점 이미지와 100% 동일!)
   function drawAccessory(ctx, accId) {
     if (!accId) return;
+    const pos = {
+      crown:   { x: 0,  y: -25, sc: 0.92 },
+      ribbon:  { x: 0,  y: -24, sc: 0.92 },
+      hat:     { x: 0,  y: -27, sc: 0.95 },
+      glasses: { x: 0,  y: -5,  sc: 0.92 },
+      flower:  { x: 11, y: -19, sc: 0.85 },
+      scarf:   { x: 0,  y: 9,   sc: 0.95 }
+    }[accId] || { x: 0, y: -24, sc: 0.9 };
+
     ctx.save();
-    if (accId === 'crown') {
-      ctx.fillStyle = '#ffd43b';
-      ctx.strokeStyle = '#e67700'; ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(-9, -16); ctx.lineTo(-10, -26); ctx.lineTo(-4, -21);
-      ctx.lineTo(0, -28); ctx.lineTo(4, -21); ctx.lineTo(10, -26); ctx.lineTo(9, -16);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ff4d79'; circle(ctx, 0, -20, 2);
-    } else if (accId === 'ribbon') {
-      ctx.fillStyle = '#ff5fa8';
-      ellipse(ctx, -7, -18, 6, 4, -0.35);
-      ellipse(ctx, 7, -18, 6, 4, 0.35);
-      ctx.fillStyle = '#ff9ec4'; circle(ctx, 0, -18, 3);
-    } else if (accId === 'hat') {
-      ctx.fillStyle = '#7048e8';
-      ellipse(ctx, 0, -16, 15, 4);
-      ctx.beginPath(); ctx.moveTo(-9, -16); ctx.lineTo(0, -34); ctx.lineTo(9, -16); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#ffd43b'; circle(ctx, 0, -22, 2.6);
-    } else if (accId === 'glasses') {
-      ctx.fillStyle = '#343a40';
-      ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 1.5;
-      circle(ctx, -6.5, -3, 5.2); ctx.stroke();
-      circle(ctx, 6.5, -3, 5.2); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-1.5, -3); ctx.lineTo(1.5, -3); ctx.stroke();
-    } else if (accId === 'flower') {
-      drawFlower(ctx, 10, -14, 5.5, '#ff85c0', '#ffe066');
-    } else if (accId === 'scarf') {
-      ctx.fillStyle = '#ff6b6b';
-      ellipse(ctx, 0, 7, 13, 3.8);
-      ctx.fillStyle = '#ffd43b';
-      ctx.fillRect(-5, 6, 3.5, 8);
-      ctx.fillStyle = '#4dabf7';
-      ctx.fillRect(2, 6, 3.5, 7);
-    }
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(pos.sc, pos.sc);
+    renderAccessoryShape(ctx, accId);
     ctx.restore();
   }
 
@@ -1126,6 +1247,7 @@
     drawBossSprite,
     drawPet,
     drawAccessory,
+    drawAccessoryIcon,
     drawEgg,
     drawCatchItem
   };
