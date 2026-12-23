@@ -250,3 +250,9 @@
   - `art.js`에 입체 그라데이션·보석·리본 꼬리·별 모양 선글라스를 적용한 공통 드로잉 함수 `renderAccessoryShape()` 및 `drawAccessoryIcon()` 구현.
   - `farm.js` 악세사리 상점 팝업의 6개 버튼 안에도 이모지 대신 `drawAccessoryIcon()`을 직접 렌더링해 상점 미리보기와 동물 착용 이미지가 100% 동일하게 일치하도록 개선.
   - GitHub Pages 자동 배포 완료 (`v4.0.1`).
+
+## 2026-12-23 나노 바나나 3D 고퀄리티 악세사리 6종 전면 적용 (v4.0.2)
+- **조치**:
+  - 나노 바나나(`image-generator`)로 3×2 3D 악세사리 시트를 생성해 6종 투명 스프라이트(`sprites/acc_crown.png`, `acc_ribbon.png`, `acc_hat.png`, `acc_glasses.png`, `acc_flower.png`, `acc_scarf.png`) 추출.
+  - `art.js`의 `drawAccessory()`와 `drawAccessoryIcon()` 모두 나노 바나나 3D 스프라이트를 직접 렌더링하도록 연결해 악세사리 상점 미리보기와 농장 동물 착용 이미지가 100% 동일하고 초고퀄리티로 일치하도록 완성.
+  - GitHub Pages 자동 배포 완료 (`v4.0.2`).

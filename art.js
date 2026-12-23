@@ -37,7 +37,13 @@
     ['enemy_cloud',  'sprites/enemy_cloud.png'],
     ['enemy_boss',   'sprites/enemy_boss.png'],
     ['egg_3d',       'sprites/egg_3d.png'],
-    ['heart_gem',    'sprites/heart_gem.png']
+    ['heart_gem',    'sprites/heart_gem.png'],
+    ['acc_crown',    'sprites/acc_crown.png'],
+    ['acc_ribbon',   'sprites/acc_ribbon.png'],
+    ['acc_hat',      'sprites/acc_hat.png'],
+    ['acc_glasses',  'sprites/acc_glasses.png'],
+    ['acc_flower',   'sprites/acc_flower.png'],
+    ['acc_scarf',    'sprites/acc_scarf.png']
   ];
   if (typeof Image !== 'undefined') {
     for (const [key, src] of SPRITE_LIST) {
@@ -822,8 +828,20 @@
     }
   }
 
-  // 악세사리 상점 미리보기용 아이콘 (동물 착용 디자인과 100% 동일!)
+  // 악세사리 상점 미리보기용 아이콘 (나노 바나나 3D 스프라이트 직접 렌더링 -> 착용 이미지와 100% 동일!)
   function drawAccessoryIcon(ctx, accId, x, y, sc = 1.0) {
+    const sp = getSprite('acc_' + accId);
+    if (sp) {
+      ctx.save();
+      ctx.translate(x, y);
+      const box = 32 * sc;
+      const ratio = sp.width / Math.max(1, sp.height);
+      const drawW = ratio >= 1 ? box : box * ratio;
+      const drawH = ratio >= 1 ? box / ratio : box;
+      ctx.drawImage(sp, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+      return true;
+    }
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(sc, sc);
@@ -832,9 +850,29 @@
     return true;
   }
 
-  // 동물 악세사리 렌더링 (상점 이미지와 100% 동일!)
+  // 동물 악세사리 렌더링 (나노 바나나 3D 스프라이트 직접 착용!)
   function drawAccessory(ctx, accId) {
     if (!accId) return;
+    const sp = getSprite('acc_' + accId);
+    if (sp) {
+      const layout = {
+        crown:   { x: 0,  y: -25, w: 26 },
+        ribbon:  { x: 0,  y: -24, w: 26 },
+        hat:     { x: 0,  y: -28, w: 34 },
+        glasses: { x: 0,  y: -5,  w: 30 },
+        flower:  { x: 11, y: -19, w: 19 },
+        scarf:   { x: 0,  y: 12,  w: 28 }
+      }[accId] || { x: 0, y: -24, w: 26 };
+
+      ctx.save();
+      ctx.translate(layout.x, layout.y);
+      const drawW = layout.w;
+      const drawH = drawW * (sp.height / Math.max(1, sp.width));
+      ctx.drawImage(sp, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+      return;
+    }
+
     const pos = {
       crown:   { x: 0,  y: -25, sc: 0.92 },
       ribbon:  { x: 0,  y: -24, sc: 0.92 },
