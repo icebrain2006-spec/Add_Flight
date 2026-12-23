@@ -14,7 +14,14 @@
     const farmSave = {
       eggs: 1,            // 처음 시작할 때 신비한 알 1개 기본 지급!
       animals: [],        // [{ uid, speciesId, name, lv, feedCount, accessory, ownedAcc: [] }]
-      totalHatched: 0
+      totalHatched: 0,
+      yiseo: {            // 이서 레벨업 & 30종 부위별 옷장
+        lv: 1,
+        feedCount: 0,
+        ownedItems: [],
+        equipped: { head: null, face: null, outfit: null, wings: null, hand: null },
+        pendingRewards: []
+      }
     };
     try {
       const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
@@ -22,6 +29,18 @@
         if (typeof raw.eggs === 'number') farmSave.eggs = raw.eggs;
         if (Array.isArray(raw.animals)) farmSave.animals = raw.animals;
         if (typeof raw.totalHatched === 'number') farmSave.totalHatched = raw.totalHatched;
+        if (raw.yiseo && typeof raw.yiseo === 'object') {
+          if (typeof raw.yiseo.lv === 'number') farmSave.yiseo.lv = Math.max(1, raw.yiseo.lv);
+          if (typeof raw.yiseo.feedCount === 'number') farmSave.yiseo.feedCount = Math.max(0, raw.yiseo.feedCount);
+          if (Array.isArray(raw.yiseo.ownedItems)) farmSave.yiseo.ownedItems = raw.yiseo.ownedItems;
+          if (raw.yiseo.equipped && typeof raw.yiseo.equipped === 'object') {
+            farmSave.yiseo.equipped = Object.assign(
+              { head: null, face: null, outfit: null, wings: null, hand: null },
+              raw.yiseo.equipped
+            );
+          }
+          if (Array.isArray(raw.yiseo.pendingRewards)) farmSave.yiseo.pendingRewards = raw.yiseo.pendingRewards;
+        }
       }
     } catch (e) {}
 
@@ -64,10 +83,12 @@
       bubbleT: 0
     };
     let roamers = [];
-    let selectedUid = null;
+    let selectedUid = 'yiseo';
     let time = 0;
     let modalMsg = '';
     let accShopOpen = false;
+    let wardrobeOpen = false;
+    let wardrobeSlot = 'head';
 
     // 화려한 알 부화 애니메이션 상태
     let hatchAnim = null; // { t, duration, animal, shells: [], particles: [] }
@@ -114,8 +135,10 @@
           bubbleT: 0
         };
       });
-      if (!selectedUid && farmSave.animals.length > 0) {
-        selectedUid = farmSave.animals[0].uid;
+      if (!selectedUid) {
+        selectedUid = farmSave.animals.length > 0 ? farmSave.animals[0].uid : 'yiseo';
+      } else if (selectedUid !== 'yiseo' && !farmSave.animals.some(a => a.uid === selectedUid)) {
+        selectedUid = 'yiseo';
       }
       clampCam();
     }
@@ -192,11 +215,120 @@
       return true;
     }
 
-    // 선택된 동물에게 먹이 주기 (20 P)
+    // 5레벨마다 3택1 선물 후보 3종 뽑기 (미보유 & 서로 다른 부위 우선!)
+    function pickYiseoRewardChoices() {
+      const all = (Art && Art.YISEO_ITEMS) ? Art.YISEO_ITEMS : [];
+      if (all.length === 0) return [];
+      const owned = new Set(farmSave.yiseo.ownedItems || []);
+      const unowned = all.filter(it => !owned.has(it.id));
+      const pool = unowned.length >= 3 ? unowned.slice() : all.slice();
+
+      // 셔플
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+
+      const picked = [];
+      const usedSlots = new Set();
+      // 1차: 서로 다른 부위에서 3개 선별 (안경/리본/공주옷 등 다채롭게!)
+      for (const it of pool) {
+        if (picked.length >= 3) break;
+        if (!usedSlots.has(it.slot)) {
+          picked.push(it.id);
+          usedSlots.add(it.slot);
+        }
+      }
+      // 2차: 부족하면 남은 후보에서 보충
+      for (const it of pool) {
+        if (picked.length >= 3) break;
+        if (!picked.includes(it.id)) picked.push(it.id);
+      }
+      return picked;
+    }
+
+    // 5레벨 보상 3택1 중 하나 선택!
+    function claimYiseoReward(itemId) {
+      if (!farmSave.yiseo.pendingRewards || farmSave.yiseo.pendingRewards.length === 0) return false;
+      const item = Art && Art.YISEO_ITEMS ? Art.YISEO_ITEMS.find(i => i.id === itemId) : null;
+      if (!item) return false;
+
+      if (!Array.isArray(farmSave.yiseo.ownedItems)) farmSave.yiseo.ownedItems = [];
+      const alreadyOwned = farmSave.yiseo.ownedItems.includes(itemId);
+      if (!alreadyOwned) {
+        farmSave.yiseo.ownedItems.push(itemId);
+      }
+      // 획득 즉시 해당 부위에 예쁘게 자동 착용!
+      farmSave.yiseo.equipped[item.slot] = itemId;
+      farmSave.yiseo.pendingRewards.shift();
+      persist();
+
+      yiseo.action = 'dance';
+      yiseo.actionT = 0;
+      yiseo.actionDur = 1.4;
+      yiseo.bubble = `${item.name} 장착! 💖`;
+      yiseo.bubbleT = 2.6;
+      spawnParticles(yiseo.x, yiseo.y - 16, ['#ffd43b', '#ff6fa8', '#74c0fc', '#b197fc', '#69db7c'], 32);
+      sfx('win');
+      return true;
+    }
+
+    // 이서 옷장에서 부위별 아이템 장착/해제 토글
+    function equipYiseoItem(itemId) {
+      const item = Art && Art.YISEO_ITEMS ? Art.YISEO_ITEMS.find(i => i.id === itemId) : null;
+      if (!item) return false;
+      if (!farmSave.yiseo.ownedItems.includes(itemId)) {
+        sfx('click');
+        return false;
+      }
+      const cur = farmSave.yiseo.equipped[item.slot];
+      farmSave.yiseo.equipped[item.slot] = (cur === itemId) ? null : itemId;
+      persist();
+      sfx('click');
+      if (farmSave.yiseo.equipped[item.slot]) {
+        yiseo.bubble = `${item.name} 예뻐요! ✨`;
+        yiseo.bubbleT = 2.0;
+        spawnParticles(yiseo.x, yiseo.y - 14, ['#ffd43b', '#ff85c0', '#74c0fc'], 16);
+      }
+      return true;
+    }
+
+    // 선택된 대상(이서 또는 동물)에게 먹이 주기 (동일하게 20 P!)
     function feedSelected() {
+      if (selectedUid === 'yiseo') {
+        if (common.getPoints() < FEED_COST) {
+          modalMsg = `포인트가 부족해요!\n이서 레벨업 먹이는 ⭐ ${FEED_COST} P가 필요해요.`;
+          return false;
+        }
+        if (!common.spendPoints(FEED_COST)) return false;
+
+        const prevLv = farmSave.yiseo.lv || 1;
+        farmSave.yiseo.feedCount = (farmSave.yiseo.feedCount || 0) + 1;
+        const newLv = 1 + Math.floor(farmSave.yiseo.feedCount / 2);
+        farmSave.yiseo.lv = newLv;
+
+        // 5레벨마다 3택1 아이템 선물 생성! (5, 10, 15, 20, ...)
+        if (Math.floor(newLv / 5) > Math.floor(prevLv / 5)) {
+          const choices = pickYiseoRewardChoices();
+          if (choices.length > 0) {
+            farmSave.yiseo.pendingRewards.push({ level: newLv, choices });
+          }
+        }
+        persist();
+
+        yiseo.action = newLv > prevLv ? 'dance' : 'magic';
+        yiseo.actionT = 0;
+        yiseo.actionDur = 1.25;
+        yiseo.bubble = newLv > prevLv ? `레벨 업! Lv.${newLv} 🎉` : '냠냠! 힘나요 💖';
+        yiseo.bubbleT = 2.2;
+        spawnParticles(yiseo.x, yiseo.y - 14, ['#ff6fa8', '#ffd43b', '#ff8787', '#69db7c'], newLv > prevLv ? 28 : 20);
+        sfx(newLv > prevLv ? 'win' : 'correct');
+        return true;
+      }
+
       const animal = farmSave.animals.find(a => a.uid === selectedUid);
       if (!animal) {
-        modalMsg = '먼저 알을 깨서 동물 친구를 만나보세요! 🥚';
+        modalMsg = '먼저 이서나 동물 친구를 터치해 선택해 보세요!';
         return false;
       }
       if (common.getPoints() < FEED_COST) {
@@ -548,20 +680,28 @@
       for (const act of actors) {
         if (act.kind === 'yiseo') {
           const isDragY = dragTarget && dragTarget.kind === 'yiseo';
+          const isSelY = selectedUid === 'yiseo';
+          if (isSelY) {
+            ctx.save();
+            ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 3.2;
+            ctx.beginPath(); ctx.ellipse(yiseo.x, yiseo.y + 36, 28, 9.5, 0, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          }
           if (Art) {
             Art.drawYiseo(ctx, yiseo.x, yiseo.y - (isDragY ? 8 : 0), isDragY ? 1.4 : 1.32, time, false, {
               facing: yiseo.facing,
               walking: yiseo.walking,
               action: yiseo.action,
-              actionP: yiseo.action ? Math.min(1, yiseo.actionT / yiseo.actionDur) : 0
+              actionP: yiseo.action ? Math.min(1, yiseo.actionT / yiseo.actionDur) : 0,
+              equipped: farmSave.yiseo.equipped
             });
           }
-          text('이서 ✨', yiseo.x, yiseo.y + 48, 11, '#fff3bf', 'center', '#c2255c', 800);
+          text(`이서 Lv.${farmSave.yiseo.lv} ✨`, yiseo.x, yiseo.y + 52, 11, '#fff3bf', 'center', '#c2255c', 800);
           if (yiseo.bubbleT > 0 && yiseo.bubble) {
             ctx.fillStyle = 'rgba(255,255,255,0.96)';
-            rrect(yiseo.x - 58, yiseo.y - 98, 116, 24, 12);
+            rrect(yiseo.x - 62, yiseo.y - 102, 124, 24, 12);
             ctx.strokeStyle = '#ff85c0'; ctx.lineWidth = 1.8; ctx.stroke();
-            text(yiseo.bubble, yiseo.x, yiseo.y - 86, 10.5, '#d63384', 'center', null, 700);
+            text(yiseo.bubble, yiseo.x, yiseo.y - 90, 10.5, '#d63384', 'center', null, 700);
           }
           continue;
         }
@@ -654,11 +794,17 @@
       ctx.strokeStyle = '#ffbdd6'; ctx.lineWidth = 2.5; ctx.stroke();
       ctx.restore();
 
-      const selAnimal = farmSave.animals.find(a => a.uid === selectedUid);
-      if (selAnimal) {
-        text(`${selAnimal.name} Lv.${selAnimal.lv}  ·  캐릭터를 드래그해 옮겨보세요!`, W / 2, 551, 11.5, '#5f3dc4', 'center', null, 700);
+      const isYiseoSel = selectedUid === 'yiseo';
+      const selAnimal = isYiseoSel ? null : farmSave.animals.find(a => a.uid === selectedUid);
+      if (isYiseoSel) {
+        const yLv = farmSave.yiseo.lv || 1;
+        const nextMilestone = (Math.floor(yLv / 5) + 1) * 5;
+        const ownedCnt = (farmSave.yiseo.ownedItems || []).length;
+        text(`이서 Lv.${yLv}  ·  Lv.${nextMilestone} 달성 시 🎁 3택1 선물! (${ownedCnt}/30)`, W / 2, 551, 11, '#d63384', 'center', null, 800);
+      } else if (selAnimal) {
+        text(`${selAnimal.name} Lv.${selAnimal.lv}  ·  캐릭터를 터치/드래그해 보세요!`, W / 2, 551, 11.5, '#5f3dc4', 'center', null, 700);
       } else {
-        text(`🥚 알 ${farmSave.eggs}개 보유  ·  이서를 터치하거나 드래그해 보세요!`, W / 2, 551, 11.5, '#d63384', 'center', null, 700);
+        text(`🥚 알 ${farmSave.eggs}개 보유  ·  이서를 터치해 키워보세요!`, W / 2, 551, 11.5, '#d63384', 'center', null, 700);
       }
 
       // 가로 3버튼 깔끔하게 하단 밀착 배치!
@@ -667,18 +813,78 @@
         startHatchEgg();
       }, canHatch ? '#ff6fa8' : '#ced4da', '#ffffff', `${EGG_HATCH_COST} P (${farmSave.eggs})`);
 
+      const canFeed = (isYiseoSel || !!selAnimal) && common.getPoints() >= FEED_COST;
       button(128, 566, 104, 56, `🍎 먹이주기`, () => {
         feedSelected();
-      }, selAnimal && common.getPoints() >= FEED_COST ? '#51cf66' : '#adb5bd', '#ffffff', `${FEED_COST} P`);
+      }, canFeed ? '#51cf66' : '#adb5bd', '#ffffff', `${FEED_COST} P`);
 
-      button(238, 566, 104, 56, `🎀 악세사리`, () => {
-        if (!selAnimal) { modalMsg = '먼저 알을 깨서 동물 친구를 만나보세요! 🥚'; return; }
-        accShopOpen = true;
-      }, selAnimal ? '#845ef7' : '#adb5bd', '#ffffff', `${ACC_COST} P`);
+      if (isYiseoSel) {
+        const ownedCnt = (farmSave.yiseo.ownedItems || []).length;
+        button(238, 566, 104, 56, `👗 이서 옷장`, () => {
+          wardrobeOpen = true;
+        }, '#f06595', '#ffffff', `보유 ${ownedCnt}/30`);
+      } else {
+        button(238, 566, 104, 56, `🎀 악세사리`, () => {
+          if (!selAnimal) { modalMsg = '먼저 이서나 동물 친구를 선택해 보세요!'; return; }
+          accShopOpen = true;
+        }, selAnimal ? '#845ef7' : '#adb5bd', '#ffffff', `${ACC_COST} P`);
+      }
 
       // (파티클은 위 월드 레이어에서 이미 렌더링됨)
 
-      // 악세사리 상점 팝업
+      // 이서 부위별 옷장 팝업 (5개 부위 × 6종 = 30종!)
+      if (wardrobeOpen && Art && Art.YISEO_SLOTS && Art.YISEO_ITEMS) {
+        ctx.fillStyle = 'rgba(20, 15, 40, 0.58)';
+        ctx.fillRect(0, 0, W, H);
+        panel(58, 526, 336);
+        const ownedList = farmSave.yiseo.ownedItems || [];
+        text(`👗 이서의 옷장 (${ownedList.length} / ${Art.YISEO_ITEMS.length})`, W / 2, 86, 18, '#d63384', 'center', null, 800);
+        text(`이서 Lv.${farmSave.yiseo.lv} · 5레벨마다 3개 중 1개 선물 획득!`, W / 2, 108, 11, '#5f3dc4', 'center', null, 700);
+
+        // 5개 부위 탭 버튼
+        const slots = Art.YISEO_SLOTS;
+        const tabW = 60, tabGap = 4;
+        const tabStartX = (W - (slots.length * tabW + (slots.length - 1) * tabGap)) / 2;
+        slots.forEach((sl, idx) => {
+          const tx = tabStartX + idx * (tabW + tabGap);
+          const isAct = wardrobeSlot === sl.id;
+          const hasEq = !!farmSave.yiseo.equipped[sl.id];
+          button(tx, 122, tabW, 38, `${sl.emoji}${sl.name}`, () => {
+            wardrobeSlot = sl.id;
+            sfx('click');
+          }, isAct ? '#ff6fa8' : (hasEq ? '#b197fc' : '#ced4da'), '#ffffff');
+        });
+
+        // 선택된 부위의 6종 아이템 (2열 × 3행)
+        const slotItems = Art.YISEO_ITEMS.filter(it => it.slot === wardrobeSlot);
+        slotItems.forEach((it, i) => {
+          const col = i % 2, row = Math.floor(i / 2);
+          const bx = 26 + col * 156, by = 172 + row * 112;
+          const isOwned = ownedList.includes(it.id);
+          const isEq = farmSave.yiseo.equipped[it.slot] === it.id;
+          const bg = isEq ? '#ff6fa8' : (isOwned ? '#51cf66' : '#dee2e6');
+          const sub = isEq ? '장착 중 (터치 해제)' : (isOwned ? '장착하기 ✨' : 'Lv.5마다 선물 🎁');
+
+          button(bx, by, 148, 102, '', () => {
+            if (isOwned) equipYiseoItem(it.id);
+            else modalMsg = `이서를 5레벨 단위로 키우면\n선물 3개 중 1개로 받을 수 있어요! 🎁`;
+          }, bg, '#ffffff');
+
+          // 중앙 원형 아이콘 배경 + 나노 바나나 3D 스프라이트
+          ctx.save();
+          ctx.fillStyle = isOwned ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.45)';
+          circle(bx + 74, by + 36, 26);
+          Art.drawYiseoItemIcon(ctx, it.id, bx + 74, by + 36, 44, !isOwned);
+          ctx.restore();
+
+          text(it.name, bx + 74, by + 72, 12, isOwned ? '#ffffff' : '#6c757d', 'center', isOwned ? 'rgba(60,20,60,0.35)' : null, 800);
+          text(sub, bx + 74, by + 90, 9.5, isOwned ? '#fff9db' : '#868e96', 'center', null, 700);
+        });
+
+        button(90, 520, 180, 48, '닫기', () => { wardrobeOpen = false; }, '#adb5bd', '#ffffff');
+      }
+
+      // 악세사리 상점 팝업 (동물 친구용)
       if (accShopOpen && selAnimal && Art) {
         ctx.fillStyle = 'rgba(20, 15, 40, 0.55)';
         ctx.fillRect(0, 0, W, H);
@@ -708,6 +914,61 @@
         button(90, 464, 180, 48, '닫기', () => { accShopOpen = false; }, '#adb5bd', '#ffffff');
       }
 
+      // 5레벨 달성 3택1 선물 선택 모달!
+      if (!hatchAnim && farmSave.yiseo.pendingRewards && farmSave.yiseo.pendingRewards.length > 0 && Art && Art.YISEO_ITEMS) {
+        const rew = farmSave.yiseo.pendingRewards[0];
+        ctx.fillStyle = 'rgba(22, 12, 46, 0.72)';
+        ctx.fillRect(0, 0, W, H);
+        panel(120, 396, 336);
+        text(`🎁 이서 Lv.${rew.level} 달성 축하! 🎉`, W / 2, 156, 20, '#d63384', 'center', null, 800);
+        text('마음에 드는 선물 3개 중 1개를 골라보세요!', W / 2, 184, 12.5, '#5f3dc4', 'center', null, 700);
+
+        const slotMap = new Map((Art.YISEO_SLOTS || []).map(s => [s.id, s]));
+        const cardW = 98, cardH = 224, gap = 8;
+        const startX = (W - (cardW * 3 + gap * 2)) / 2;
+        const cardColors = ['#ff6fa8', '#845ef7', '#20c997'];
+
+        rew.choices.slice(0, 3).forEach((itemId, idx) => {
+          const it = Art.YISEO_ITEMS.find(x => x.id === itemId);
+          if (!it) return;
+          const sl = slotMap.get(it.slot) || { emoji: '✨', name: '' };
+          const cx = startX + idx * (cardW + gap);
+          const cy = 208;
+          button(cx, cy, cardW, cardH, '', () => {
+            claimYiseoReward(it.id);
+          }, cardColors[idx % 3], '#ffffff');
+
+          // 부위 뱃지
+          ctx.save();
+          ctx.fillStyle = 'rgba(255,255,255,0.28)';
+          rrect(cx + 12, cy + 12, cardW - 24, 22, 11);
+          text(`${sl.emoji} ${sl.name}`, cx + cardW / 2, cy + 23, 10.5, '#ffffff', 'center', null, 800);
+
+          // 나노 바나나 3D 아이템 아이콘 원형 쇼케이스
+          ctx.fillStyle = 'rgba(255,255,255,0.95)';
+          circle(cx + cardW / 2, cy + 94, 38);
+          Art.drawYiseoItemIcon(ctx, it.id, cx + cardW / 2, cy + 94, 62, false);
+          ctx.restore();
+
+          // 아이템 이름 (길면 2줄 분할)
+          const words = it.name.split(' ');
+          if (words.length >= 2) {
+            text(words[0], cx + cardW / 2, cy + 150, 12, '#ffffff', 'center', 'rgba(40,10,50,0.35)', 800);
+            text(words.slice(1).join(' '), cx + cardW / 2, cy + 168, 12, '#ffffff', 'center', 'rgba(40,10,50,0.35)', 800);
+          } else {
+            text(it.name, cx + cardW / 2, cy + 158, 12, '#ffffff', 'center', 'rgba(40,10,50,0.35)', 800);
+          }
+
+          ctx.save();
+          ctx.fillStyle = '#fff3bf';
+          rrect(cx + 14, cy + 184, cardW - 28, 26, 13);
+          text('선택! 💖', cx + cardW / 2, cy + 197, 11.5, '#d9480f', 'center', null, 800);
+          ctx.restore();
+        });
+
+        text('획득한 선물은 바로 착용되고 옷장에 보관돼요!', W / 2, 466, 11, '#868e96', 'center', null, 700);
+      }
+
       // 알 부화 화려한 애니메이션 (최상단)
       if (hatchAnim) {
         renderHatchAnimation(dt);
@@ -723,11 +984,13 @@
     }
 
     function onPointerDown(p) {
-      if (hatchAnim || accShopOpen || modalMsg) return;
+      const hasPendingReward = farmSave.yiseo.pendingRewards && farmSave.yiseo.pendingRewards.length > 0;
+      if (hatchAnim || accShopOpen || wardrobeOpen || hasPendingReward || modalMsg) return;
       const wx = p.x + camX;
 
-      // 1. 이서 캐릭터 터치/드래그 시작!
-      if (Math.hypot(wx - yiseo.x, p.y - yiseo.y) < 46) {
+      // 1. 이서 캐릭터 터치/드래그 시작! (터치 시 이서 선택 -> 먹이주기/옷장 이용 가능!)
+      if (Math.hypot(wx - yiseo.x, p.y - yiseo.y) < 48) {
+        selectedUid = 'yiseo';
         dragTarget = {
           kind: 'yiseo',
           ref: yiseo,
@@ -806,7 +1069,9 @@
 
     function back() {
       if (modalMsg) { modalMsg = ''; return true; }
+      if (wardrobeOpen) { wardrobeOpen = false; return true; }
       if (accShopOpen) { accShopOpen = false; return true; }
+      if (farmSave.yiseo.pendingRewards && farmSave.yiseo.pendingRewards.length > 0) return true;
       if (hatchAnim) return true; // 부화 연출 중엔 백 버튼 무시
       returnToHub();
       return true;
@@ -817,6 +1082,7 @@
       if (Art && Art.pickRandomEnv) env = Art.pickRandomEnv();
       hatchAnim = null;
       accShopOpen = false;
+      wardrobeOpen = false;
       dragTarget = null;
       modalMsg = '';
     }
@@ -825,10 +1091,13 @@
       name: 'farm',
       get eggs() { return farmSave.eggs; },
       get animals() { return farmSave.animals; },
+      get yiseoProfile() { return farmSave.yiseo; },
       get selectedUid() { return selectedUid; },
       get isHatching() { return !!hatchAnim; },
       get env() { return env; },
       setEnv(nextEnv) { env = Object.assign({}, env, nextEnv); },
+      selectYiseo() { selectedUid = 'yiseo'; },
+      openWardrobe(slot) { if (slot) wardrobeSlot = slot; wardrobeOpen = true; },
       get yiseoState() { return { x: yiseo.x, y: yiseo.y, walking: yiseo.walking, action: yiseo.action, bubble: yiseo.bubble }; },
       triggerYiseoAction,
       triggerFirstAnimalAction() { return roamers[0] ? triggerAnimalAction(roamers[0]) : null; },
@@ -836,6 +1105,8 @@
       startHatchEgg,
       feedSelected,
       equipAccessory,
+      claimYiseoReward,
+      equipYiseoItem,
       finishHatchNow() { if (hatchAnim) hatchAnim.t = 2.5; },
       onEnter,
       render,
@@ -847,8 +1118,16 @@
         farmSave.eggs = 1;
         farmSave.animals = [];
         farmSave.totalHatched = 0;
-        selectedUid = null;
+        farmSave.yiseo = {
+          lv: 1,
+          feedCount: 0,
+          ownedItems: [],
+          equipped: { head: null, face: null, outfit: null, wings: null, hand: null },
+          pendingRewards: []
+        };
+        selectedUid = 'yiseo';
         hatchAnim = null;
+        wardrobeOpen = false;
         persist();
         syncRoamers();
       }

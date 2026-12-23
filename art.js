@@ -43,7 +43,38 @@
     ['acc_hat',      'sprites/acc_hat.png'],
     ['acc_glasses',  'sprites/acc_glasses.png'],
     ['acc_flower',   'sprites/acc_flower.png'],
-    ['acc_scarf',    'sprites/acc_scarf.png']
+    ['acc_scarf',    'sprites/acc_scarf.png'],
+    // 이서 전용 30종 부위별 착용 아이템 (나노 바나나 3D)
+    ['y_head_tiara',     'sprites/y_head_tiara.png'],
+    ['y_head_ribbon',    'sprites/y_head_ribbon.png'],
+    ['y_head_bunny',     'sprites/y_head_bunny.png'],
+    ['y_head_flower',    'sprites/y_head_flower.png'],
+    ['y_head_beret',     'sprites/y_head_beret.png'],
+    ['y_head_unicorn',   'sprites/y_head_unicorn.png'],
+    ['y_face_heart',     'sprites/y_face_heart.png'],
+    ['y_face_star',      'sprites/y_face_star.png'],
+    ['y_face_round',     'sprites/y_face_round.png'],
+    ['y_face_mask',      'sprites/y_face_mask.png'],
+    ['y_face_rainbow',   'sprites/y_face_rainbow.png'],
+    ['y_face_cat',       'sprites/y_face_cat.png'],
+    ['y_out_pink',       'sprites/y_out_pink.png'],
+    ['y_out_ice',        'sprites/y_out_ice.png'],
+    ['y_out_sun',        'sprites/y_out_sun.png'],
+    ['y_out_magic',      'sprites/y_out_magic.png'],
+    ['y_out_berry',      'sprites/y_out_berry.png'],
+    ['y_out_fairy',      'sprites/y_out_fairy.png'],
+    ['y_wing_butterfly', 'sprites/y_wing_butterfly.png'],
+    ['y_wing_angel',     'sprites/y_wing_angel.png'],
+    ['y_wing_cape',      'sprites/y_wing_cape.png'],
+    ['y_wing_star',      'sprites/y_wing_star.png'],
+    ['y_wing_bee',       'sprites/y_wing_bee.png'],
+    ['y_wing_rainbow',   'sprites/y_wing_rainbow.png'],
+    ['y_hand_wand',      'sprites/y_hand_wand.png'],
+    ['y_hand_icecream',  'sprites/y_hand_icecream.png'],
+    ['y_hand_teddy',     'sprites/y_hand_teddy.png'],
+    ['y_hand_bouquet',   'sprites/y_hand_bouquet.png'],
+    ['y_hand_balloon',   'sprites/y_hand_balloon.png'],
+    ['y_hand_umbrella',  'sprites/y_hand_umbrella.png']
   ];
   if (typeof Image !== 'undefined') {
     for (const [key, src] of SPRITE_LIST) {
@@ -80,6 +111,119 @@
     { id: 'flower',  name: '꽃 머리핀',   emoji: '🌸', price: 30 },
     { id: 'scarf',   name: '무지개 목도리', emoji: '🧣', price: 30 }
   ];
+
+  // 이서 전용 5개 부위 × 6종 = 총 30종 3D 꾸미기 아이템 (5레벨마다 3택1 획득!)
+  const YISEO_SLOTS = [
+    { id: 'head',   name: '머리', emoji: '👑' },
+    { id: 'face',   name: '안경', emoji: '🕶️' },
+    { id: 'outfit', name: '의상', emoji: '👗' },
+    { id: 'wings',  name: '날개', emoji: '🦋' },
+    { id: 'hand',   name: '소품', emoji: '🪄' }
+  ];
+
+  const YISEO_ITEMS = [
+    // 머리장식 (6)
+    { id: 'y_head_tiara',     slot: 'head',   name: '프린세스 티아라' },
+    { id: 'y_head_ribbon',    slot: 'head',   name: '왕리본 머리띠' },
+    { id: 'y_head_bunny',     slot: 'head',   name: '토끼귀 머리띠' },
+    { id: 'y_head_flower',    slot: 'head',   name: '꽃 화관' },
+    { id: 'y_head_beret',     slot: 'head',   name: '별빛 베레모' },
+    { id: 'y_head_unicorn',   slot: 'head',   name: '유니콘 뿔띠' },
+    // 안경/얼굴 (6)
+    { id: 'y_face_heart',     slot: 'face',   name: '하트 선글라스' },
+    { id: 'y_face_star',      slot: 'face',   name: '별빛 선글라스' },
+    { id: 'y_face_round',     slot: 'face',   name: '동글이 금테안경' },
+    { id: 'y_face_mask',      slot: 'face',   name: '나비 가면' },
+    { id: 'y_face_rainbow',   slot: 'face',   name: '무지개 선글라스' },
+    { id: 'y_face_cat',       slot: 'face',   name: '고양이 안경' },
+    // 공주옷/의상 (6)
+    { id: 'y_out_pink',       slot: 'outfit', name: '핑크 공주드레스' },
+    { id: 'y_out_ice',        slot: 'outfit', name: '얼음 공주드레스' },
+    { id: 'y_out_sun',        slot: 'outfit', name: '해바라기 원피스' },
+    { id: 'y_out_magic',      slot: 'outfit', name: '마법소녀 드레스' },
+    { id: 'y_out_berry',      slot: 'outfit', name: '딸기 멜빵치마' },
+    { id: 'y_out_fairy',      slot: 'outfit', name: '무지개 요정드레스' },
+    // 날개/망토 (6)
+    { id: 'y_wing_butterfly', slot: 'wings',  name: '요정 나비날개' },
+    { id: 'y_wing_angel',     slot: 'wings',  name: '천사 깃털날개' },
+    { id: 'y_wing_cape',      slot: 'wings',  name: '핑크 하트망토' },
+    { id: 'y_wing_star',      slot: 'wings',  name: '별빛 마법망토' },
+    { id: 'y_wing_bee',       slot: 'wings',  name: '꿀벌 투명날개' },
+    { id: 'y_wing_rainbow',   slot: 'wings',  name: '무지개 리본날개' },
+    // 소품/장난감 (6)
+    { id: 'y_hand_wand',      slot: 'hand',   name: '하트 마법봉' },
+    { id: 'y_hand_icecream',  slot: 'hand',   name: '딸기 아이스크림' },
+    { id: 'y_hand_teddy',     slot: 'hand',   name: '곰돌이 인형' },
+    { id: 'y_hand_bouquet',   slot: 'hand',   name: '장미 꽃다발' },
+    { id: 'y_hand_balloon',   slot: 'hand',   name: '하트 풍선' },
+    { id: 'y_hand_umbrella',  slot: 'hand',   name: '레이스 양산' }
+  ];
+
+  function drawYiseoItemIcon(ctx, itemId, x, y, boxSize = 44, locked = false) {
+    const sp = getSprite(itemId);
+    if (!sp) return false;
+    ctx.save();
+    ctx.translate(x, y);
+    if (locked) {
+      ctx.globalAlpha = 0.28;
+      ctx.filter = 'brightness(0.18)';
+    }
+    const ratio = sp.width / Math.max(1, sp.height);
+    const drawW = ratio >= 1 ? boxSize : boxSize * ratio;
+    const drawH = ratio >= 1 ? boxSize / ratio : boxSize;
+    ctx.drawImage(sp, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
+    return true;
+  }
+
+  function drawYiseoEquippedLayer(ctx, itemId, t) {
+    if (!itemId) return;
+    const sp = getSprite(itemId);
+    if (!sp) return;
+    const item = YISEO_ITEMS.find(i => i.id === itemId);
+    if (!item) return;
+
+    // 부위별 정밀 위치 & 크기 (drawH=76 기준 로컬 좌표계)
+    let x = 0, y = 0, w = 26, flapX = 1, rot = 0;
+    if (item.slot === 'wings') {
+      const isCape = itemId === 'y_wing_cape' || itemId === 'y_wing_star';
+      x = 1;
+      y = isCape ? 8 : 3;
+      w = isCape ? 46 : 62;
+      flapX = isCape ? 1 : (0.94 + Math.sin(t * 7.5) * 0.07);
+    } else if (item.slot === 'outfit') {
+      x = 1;
+      y = 9.5;
+      w = 34;
+    } else if (item.slot === 'head') {
+      x = 1;
+      if (itemId === 'y_head_bunny' || itemId === 'y_head_unicorn') { y = -41; w = 28; }
+      else if (itemId === 'y_head_beret') { y = -37; w = 31; rot = -0.06; }
+      else if (itemId === 'y_head_flower') { y = -35; w = 30; }
+      else if (itemId === 'y_head_ribbon') { y = -39; w = 29; }
+      else { y = -38; w = 26; } // tiara
+    } else if (item.slot === 'face') {
+      x = 1;
+      y = -20.5;
+      w = itemId === 'y_face_mask' ? 28 : 25.5;
+    } else if (item.slot === 'hand') {
+      if (itemId === 'y_hand_balloon') { x = 23; y = -20; w = 24; rot = Math.sin(t * 3.5) * 0.08; }
+      else if (itemId === 'y_hand_umbrella') { x = 21; y = -16; w = 32; rot = 0.14; }
+      else if (itemId === 'y_hand_wand') { x = 23; y = -9; w = 21; rot = 0.18 + Math.sin(t * 5) * 0.08; }
+      else if (itemId === 'y_hand_icecream') { x = 22; y = -7; w = 13; rot = 0.12; }
+      else if (itemId === 'y_hand_teddy') { x = 19; y = 4; w = 19; rot = 0.08; }
+      else { x = 21; y = 1; w = 20; rot = 0.15; } // bouquet
+    }
+
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    if (flapX !== 1) ctx.scale(flapX, 1);
+    const drawW = w;
+    const drawH = drawW * (sp.height / Math.max(1, sp.width));
+    ctx.drawImage(sp, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
+  }
 
   function circle(ctx, x, y, r) {
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
@@ -540,7 +684,21 @@
 
       const drawH = 76;
       const drawW = drawH * (activeImg.width / Math.max(1, activeImg.height));
+      const eq = opts.equipped || null;
+
+      // 1) 등 뒤 레이어: 날개 / 망토
+      if (eq && eq.wings) drawYiseoEquippedLayer(ctx, eq.wings, t);
+
+      // 2) 이서 본체 스프라이트
       ctx.drawImage(activeImg, -drawW / 2, -drawH * 0.56, drawW, drawH);
+
+      // 3) 앞 레이어: 의상 -> 머리장식 -> 안경/얼굴 -> 소품
+      if (eq) {
+        if (eq.outfit) drawYiseoEquippedLayer(ctx, eq.outfit, t);
+        if (eq.head)   drawYiseoEquippedLayer(ctx, eq.head, t);
+        if (eq.face)   drawYiseoEquippedLayer(ctx, eq.face, t);
+        if (eq.hand)   drawYiseoEquippedLayer(ctx, eq.hand, t);
+      }
 
       // 별 마법봉 끝 반짝이 효과 (항상 은은하게, 마법 동작 시 크게!)
       const spR = action === 'magic' ? 11 : (5 + Math.sin(t * 7) * 2);
@@ -1268,6 +1426,8 @@
   const api = {
     ANIMAL_SPECIES,
     ACCESSORIES,
+    YISEO_SLOTS,
+    YISEO_ITEMS,
     sparkle,
     drawCloud,
     drawRainbow,
@@ -1278,6 +1438,7 @@
     drawDynamicBackdrop,
     drawYiseoPortrait,
     drawYiseo,
+    drawYiseoItemIcon,
     drawYiseoPlane,
     drawYiseoCar,
     drawYiseoBasket,
