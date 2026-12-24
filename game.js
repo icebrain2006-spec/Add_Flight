@@ -287,12 +287,121 @@
     ctx.restore();
   }
 
-  // ---------- 사운드 시스템 ----------
+  // ---------- 사운드 시스템 & 12월 크리스마스 오르골 배경음 ----------
   let actx = null;
+  const isChristmasSeason = () => new Date().getMonth() === 11; // 12월 말까지 자동 활성!
+  let bgmEnabled = true;
+  try { bgmEnabled = localStorage.getItem('yiseo_bgm_muted') !== '1'; } catch (e) {}
+
+  // 징글벨 + We Wish You a Merry Christmas 오르골 멜로디 (주파수 Hz, 박자, 부드러운 베이스 Hz)
+  const XMAS_NOTES = [
+    // Jingle Bells (C Major)
+    [659.25, 1, 261.63], [659.25, 1, 0], [659.25, 2, 329.63],
+    [659.25, 1, 261.63], [659.25, 1, 0], [659.25, 2, 329.63],
+    [659.25, 1, 261.63], [783.99, 1, 0], [523.25, 1.5, 329.63], [587.33, 0.5, 0], [659.25, 4, 261.63],
+    [698.46, 1, 349.23], [698.46, 1, 0], [698.46, 1.5, 349.23], [698.46, 0.5, 0],
+    [698.46, 1, 261.63], [659.25, 1, 0], [659.25, 1, 329.63], [659.25, 1, 0],
+    [659.25, 1, 293.66], [587.33, 1, 0], [587.33, 1, 293.66], [659.25, 1, 0], [587.33, 2, 392.00], [783.99, 2, 0],
+    [659.25, 1, 261.63], [659.25, 1, 0], [659.25, 2, 329.63],
+    [659.25, 1, 261.63], [659.25, 1, 0], [659.25, 2, 329.63],
+    [659.25, 1, 261.63], [783.99, 1, 0], [523.25, 1.5, 329.63], [587.33, 0.5, 0], [659.25, 4, 261.63],
+    [698.46, 1, 349.23], [698.46, 1, 0], [698.46, 1.5, 349.23], [698.46, 0.5, 0],
+    [698.46, 1, 261.63], [659.25, 1, 0], [659.25, 1, 329.63], [659.25, 1, 0],
+    [783.99, 1, 392.00], [783.99, 1, 0], [698.46, 1, 392.00], [587.33, 1, 0], [523.25, 4, 261.63],
+    [0, 2, 0],
+    // We Wish You a Merry Christmas (C Major)
+    [392.00, 1, 0],
+    [523.25, 1, 261.63], [523.25, 0.5, 0], [587.33, 0.5, 0], [523.25, 0.5, 0], [493.88, 0.5, 0],
+    [440.00, 1, 349.23], [440.00, 1, 0], [440.00, 1, 0],
+    [587.33, 1, 293.66], [587.33, 0.5, 0], [659.25, 0.5, 0], [587.33, 0.5, 0], [523.25, 0.5, 0],
+    [493.88, 1, 392.00], [392.00, 1, 0], [392.00, 1, 0],
+    [659.25, 1, 261.63], [659.25, 0.5, 0], [698.46, 0.5, 0], [659.25, 0.5, 0], [587.33, 0.5, 0],
+    [523.25, 1, 349.23], [440.00, 1, 0], [392.00, 0.5, 0], [392.00, 0.5, 0],
+    [440.00, 1, 293.66], [587.33, 1, 392.00], [493.88, 1, 0], [523.25, 3, 261.63],
+    [0, 2, 0]
+  ];
+  let bgmTimer = null;
+  let bgmIdx = 0;
+
+  function playMusicBoxNote(freq, durSec, vol = 0.065) {
+    if (!actx || !freq || actx.state !== 'running') return;
+    try {
+      const now = actx.currentTime;
+      const o1 = actx.createOscillator(), g1 = actx.createGain();
+      o1.type = 'sine';
+      o1.frequency.setValueAtTime(freq, now);
+      o1.connect(g1); g1.connect(actx.destination);
+      g1.gain.setValueAtTime(0.0001, now);
+      g1.gain.linearRampToValueAtTime(vol, now + 0.015);
+      g1.gain.exponentialRampToValueAtTime(0.0008, now + Math.max(0.18, durSec * 1.15));
+      o1.start(now); o1.stop(now + Math.max(0.2, durSec * 1.2));
+
+      // 부드러운 오르골 2배음 반짝임
+      const o2 = actx.createOscillator(), g2 = actx.createGain();
+      o2.type = 'triangle';
+      o2.frequency.setValueAtTime(freq * 2, now);
+      o2.connect(g2); g2.connect(actx.destination);
+      g2.gain.setValueAtTime(0.0001, now);
+      g2.gain.linearRampToValueAtTime(vol * 0.22, now + 0.01);
+      g2.gain.exponentialRampToValueAtTime(0.0005, now + Math.min(0.28, durSec * 0.7));
+      o2.start(now); o2.stop(now + Math.min(0.32, durSec * 0.75));
+    } catch (e) {}
+  }
+
+  function stepChristmasBgm() {
+    if (!bgmEnabled || !isChristmasSeason() || document.hidden || !actx || actx.state !== 'running') {
+      bgmTimer = null;
+      return;
+    }
+    const [freq, beats, bass] = XMAS_NOTES[bgmIdx % XMAS_NOTES.length];
+    bgmIdx = (bgmIdx + 1) % XMAS_NOTES.length;
+    const beatMs = 310;
+    const durSec = (beats * beatMs) / 1000;
+    if (freq > 0) playMusicBoxNote(freq, durSec, 0.058);
+    if (bass > 0) playMusicBoxNote(bass, durSec * 1.4, 0.026);
+    bgmTimer = setTimeout(stepChristmasBgm, Math.max(120, Math.round(beats * beatMs)));
+  }
+
+  function startChristmasBgm() {
+    if (!bgmEnabled || !isChristmasSeason() || document.hidden || !actx) return;
+    if (bgmTimer) return;
+    if (actx.state === 'running') {
+      stepChristmasBgm();
+    } else if (actx.resume) {
+      actx.resume().then(() => { if (!bgmTimer && bgmEnabled && !document.hidden) stepChristmasBgm(); }).catch(() => {});
+    }
+  }
+
+  function stopChristmasBgm() {
+    if (bgmTimer) { clearTimeout(bgmTimer); bgmTimer = null; }
+  }
+
+  function toggleBgm() {
+    bgmEnabled = !bgmEnabled;
+    try { localStorage.setItem('yiseo_bgm_muted', bgmEnabled ? '0' : '1'); } catch (e) {}
+    if (bgmEnabled) { ensureAudio(); startChristmasBgm(); }
+    else stopChristmasBgm();
+    return bgmEnabled;
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopChristmasBgm();
+      else if (bgmEnabled && isChristmasSeason() && actx) startChristmasBgm();
+    });
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', stopChristmasBgm);
+  }
+
   function ensureAudio() {
     try {
       if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
-      if (actx && actx.state === 'suspended') actx.resume();
+      if (actx && actx.state === 'suspended') {
+        actx.resume().then(() => startChristmasBgm()).catch(() => {});
+      } else {
+        startChristmasBgm();
+      }
     } catch (e) {}
   }
 
@@ -360,6 +469,9 @@
     W, H, cv, ctx, sfx, circle, ellipse, heart, star, rrect, text, panel, button,
     art: Art,
     getTodayStr,
+    isChristmasSeason,
+    isBgmEnabled: () => bgmEnabled,
+    toggleBgm,
     returnToHub,
     addPoints,
     spendPoints,
@@ -520,12 +632,17 @@
       setMode('farm');
     }, '#40c057', '#ffffff');
 
-    // 7. 버전만 아주 심플하게 & 우측 상단 ☁️ 저장/공유 미니 버튼
+    // 7. 버전만 아주 심플하게 & 상단 미니 버튼 (좌측: 12월 크리스마스 BGM 토글 / 우측: ☁️ 저장·공유)
+    if (isChristmasSeason()) {
+      button(12, 12, 38, 36, bgmEnabled ? '🎄' : '🔇', () => {
+        toggleBgm();
+      }, bgmEnabled ? '#e03131' : '#adb5bd', '#ffffff');
+    }
     button(W - 50, 12, 38, 36, '☁️', () => {
       syncModalOpen = true;
     }, '#74c0fc', '#ffffff');
 
-    text('v4.3.0', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
+    text('v4.4.0', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
   }
 
   // 플로팅 포인트, 새 알 배너, 1000P 간식 당첨 팝업 오버레이

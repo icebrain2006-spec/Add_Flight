@@ -90,9 +90,11 @@
     let wardrobeOpen = false;
     let wardrobeSlot = 'head';
 
-    // 화려한 알 부화 애니메이션 & Lv.20 스페셜 진화 배너 상태
+    // 화려한 알 부화 애니메이션 & Lv.20 스페셜 진화 배너 & 12월 크리스마스 트리 상태
     let hatchAnim = null; // { t, duration, animal, shells: [], particles: [] }
     let evoBanner = null; // { name, speciesId, t, dur }
+    const xmasTree = { x: 64, y: 274, glowT: 0, bubbleT: 0 };
+    const isXmas = () => (Art && Art.isChristmasSeason ? Art.isChristmasSeason() : (new Date().getMonth() === 11));
     let particles = [];
 
     function spawnParticles(x, y, colors, count = 18) {
@@ -706,11 +708,28 @@
         text(`x${farmSave.eggs}`, Math.min(ww - 24, 332), 266, 12, '#d63384', 'center', '#fff', 800);
       }
 
-      // 이서 + 모든 동물들을 Y좌표 순서대로 자연스럽게 앞뒤 정렬!
+      // 12월 크리스마스 트리 터치 글로우/말풍선 타이머
+      if (xmasTree.glowT > 0) xmasTree.glowT = Math.max(0, xmasTree.glowT - dt);
+      if (xmasTree.bubbleT > 0) xmasTree.bubbleT = Math.max(0, xmasTree.bubbleT - dt);
+
+      // 이서 + 모든 동물 + (12월 한정) 반짝이는 크리스마스 트리를 Y좌표 순서대로 앞뒤 정렬!
       const actors = [{ kind: 'yiseo', y: yiseo.y }].concat(roamers.map(r => ({ kind: 'pet', y: r.y, r })));
+      if (isXmas()) actors.push({ kind: 'xmasTree', y: xmasTree.y });
       actors.sort((a, b) => a.y - b.y);
 
       for (const act of actors) {
+        if (act.kind === 'xmasTree') {
+          if (Art && Art.drawChristmasTree) {
+            Art.drawChristmasTree(ctx, xmasTree.x, xmasTree.y, 1.05, time, xmasTree.glowT);
+          }
+          if (xmasTree.bubbleT > 0) {
+            ctx.fillStyle = 'rgba(255,250,240,0.96)';
+            rrect(xmasTree.x - 58, xmasTree.y - 118, 116, 24, 12);
+            ctx.strokeStyle = '#e03131'; ctx.lineWidth = 1.8; ctx.stroke();
+            text('🎄 메리 크리스마스! ✨', xmasTree.x, xmasTree.y - 106, 10, '#c92a2a', 'center', null, 800);
+          }
+          continue;
+        }
         if (act.kind === 'yiseo') {
           const isDragY = dragTarget && dragTarget.kind === 'yiseo';
           const isSelY = selectedUid === 'yiseo';
@@ -811,14 +830,22 @@
       rrect(10, 8, W - 20, 64, 18);
       ctx.strokeStyle = '#ff9ec4'; ctx.lineWidth = 2.2; ctx.stroke();
 
-      button(18, 14, 54, 32, '🏠 홈', returnToHub, '#7048e8', '#ffffff');
+      const showXmas = isXmas();
+      button(18, 14, showXmas ? 50 : 54, 32, '🏠 홈', returnToHub, '#7048e8', '#ffffff');
       const envEmoji = env.weather === 'rain' ? '🌧️' : (env.timeOfDay === 'night' ? '🌙' : (env.season === 'winter' ? '❄️' : (env.season === 'autumn' ? '🍂' : '☀️')));
-      button(78, 14, 38, 32, envEmoji, () => {
+      button(showXmas ? 72 : 78, 14, showXmas ? 34 : 38, 32, envEmoji, () => {
         if (Art && Art.pickRandomEnv) env = Art.pickRandomEnv();
         sfx('click');
       }, '#74c0fc', '#ffffff');
 
-      text('마법 농장', 180, 30, 17, '#d63384', 'center', null, 800);
+      if (showXmas && common.toggleBgm) {
+        const bgmOn = common.isBgmEnabled ? common.isBgmEnabled() : true;
+        button(110, 14, 34, 32, bgmOn ? '🎵' : '🔇', () => {
+          common.toggleBgm();
+        }, bgmOn ? '#e03131' : '#adb5bd', '#ffffff');
+      }
+
+      text(showXmas ? '🎄 마법 농장' : '마법 농장', showXmas ? 200 : 180, 30, showXmas ? 15.5 : 17, '#d63384', 'center', null, 800);
 
       ctx.fillStyle = '#fff3bf';
       rrect(W - 102, 15, 84, 30, 12);
@@ -1085,6 +1112,15 @@
           };
           return;
         }
+      }
+
+      // 2.5. (12월 한정) 크리스마스 트리 터치 시 불빛 반짝임 + 축하 파티클!
+      if (isXmas() && Math.abs(wx - xmasTree.x) < 40 && p.y >= xmasTree.y - 96 && p.y <= xmasTree.y + 32) {
+        xmasTree.glowT = 1.0;
+        xmasTree.bubbleT = 2.6;
+        spawnParticles(xmasTree.x, xmasTree.y - 52, ['#ffd43b', '#ff6b6b', '#51cf66', '#ffffff', '#74c0fc'], 28);
+        sfx('win');
+        return;
       }
 
       // 3. 빈 배경/초원 터치 시 -> 넓어진 농장 좌우 스크롤 시작!

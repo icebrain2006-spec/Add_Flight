@@ -1666,11 +1666,206 @@
     return true;
   }
 
+  // 12월 크리스마스 시즌 판별 (12월 1일 ~ 12월 31일 자동 활성!)
+  function isChristmasSeason() {
+    return new Date().getMonth() === 11;
+  }
+
+  // 반짝이는 크리스마스 트리 (sprites/xmas_tree.png 존재 시 자동 사용 + 실시간 반짝이 전구 & 별빛!)
+  function drawChristmasTree(ctx, x, y, sc = 1, t = 0, tapGlow = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(sc, sc);
+
+    // 1) 눈 쌓인 바닥 부드러운 그림자
+    ctx.fillStyle = 'rgba(40, 55, 70, 0.22)';
+    ellipse(ctx, 0, 28, 34, 9);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ellipse(ctx, 0, 26, 28, 6);
+
+    const treeSp = getSprite('xmas_tree');
+    if (treeSp) {
+      const drawH = 116;
+      const drawW = drawH * (treeSp.width / Math.max(1, treeSp.height));
+      ctx.drawImage(treeSp, -drawW / 2, -drawH + 28, drawW, drawH);
+    } else {
+      // 2) 따뜻한 갈색 나무 기둥
+      const trunkG = ctx.createLinearGradient(-7, 10, 7, 26);
+      trunkG.addColorStop(0, '#8d5524');
+      trunkG.addColorStop(0.5, '#a66a38');
+      trunkG.addColorStop(1, '#5c3317');
+      ctx.fillStyle = trunkG;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(-7, 10, 14, 17, 3) : ctx.rect(-7, 10, 14, 17);
+      ctx.fill();
+
+      // 3) 4단 입체 소나무 가지 + 눈꽃 테두리 (아래 -> 위)
+      const tiers = [
+        { topY: -22, botY: 16, halfW: 36 },
+        { topY: -44, botY: -4, halfW: 30 },
+        { topY: -64, botY: -24, halfW: 23 },
+        { topY: -82, botY: -46, halfW: 15 }
+      ];
+      tiers.forEach((tr) => {
+        const g = ctx.createLinearGradient(0, tr.topY, 0, tr.botY);
+        g.addColorStop(0, '#40c057');
+        g.addColorStop(0.55, '#2b8a3e');
+        g.addColorStop(1, '#1b5e2a');
+        ctx.fillStyle = g;
+        ctx.strokeStyle = '#144920';
+        ctx.lineWidth = 1.4;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, tr.topY);
+        ctx.quadraticCurveTo(tr.halfW * 0.55, (tr.topY + tr.botY) * 0.52, tr.halfW, tr.botY - 3);
+        ctx.quadraticCurveTo(tr.halfW * 0.5, tr.botY + 5, 0, tr.botY + 2);
+        ctx.quadraticCurveTo(-tr.halfW * 0.5, tr.botY + 5, -tr.halfW, tr.botY - 3);
+        ctx.quadraticCurveTo(-tr.halfW * 0.55, (tr.topY + tr.botY) * 0.52, 0, tr.topY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 부드러운 눈꽃 하이라이트 (가지 끝 설경!)
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(-tr.halfW * 0.85, tr.botY - 3);
+        ctx.quadraticCurveTo(-tr.halfW * 0.45, tr.botY + 3.5, 0, tr.botY + 1);
+        ctx.quadraticCurveTo(tr.halfW * 0.45, tr.botY + 3.5, tr.halfW * 0.85, tr.botY - 3);
+        ctx.quadraticCurveTo(tr.halfW * 0.45, tr.botY + 0.5, 0, tr.botY - 1.5);
+        ctx.quadraticCurveTo(-tr.halfW * 0.45, tr.botY + 0.5, -tr.halfW * 0.85, tr.botY - 3);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // 4) 황금 리본 가랜드 3줄
+      ctx.strokeStyle = '#ffd43b';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      [
+        { x1: -11, y1: -54, cx: 2,  cy: -45, x2: 14, y2: -51 },
+        { x1: -19, y1: -32, cx: -1, cy: -21, x2: 20, y2: -29 },
+        { x1: -27, y1: -8,  cx: 0,  cy: 4,   x2: 28, y2: -5 }
+      ].forEach((ga) => {
+        ctx.beginPath();
+        ctx.moveTo(ga.x1, ga.y1);
+        ctx.quadraticCurveTo(ga.cx, ga.cy, ga.x2, ga.y2);
+        ctx.stroke();
+      });
+
+      // 5) 3D 광택 오너먼트 방울 (빨강·분홍·하늘·골드)
+      const baubles = [
+        { x: -12, y: -38, r: 4.0, c1: '#ff8787', c2: '#e03131' },
+        { x: 10,  y: -42, r: 3.6, c1: '#ffe066', c2: '#f08c00' },
+        { x: 16,  y: -15, r: 4.4, c1: '#ffadd2', c2: '#d63384' },
+        { x: -18, y: -12, r: 4.3, c1: '#a5d8ff', c2: '#1c7ed6' },
+        { x: 0,   y: -26, r: 4.2, c1: '#ff8787', c2: '#c92a2a' },
+        { x: -8,  y: 4,   r: 4.5, c1: '#ffe066', c2: '#e67700' },
+        { x: 13,  y: 6,   r: 4.2, c1: '#ff8787', c2: '#e03131' },
+        { x: -24, y: 7,   r: 3.9, c1: '#ffadd2', c2: '#d63384' },
+        { x: 24,  y: 6,   r: 3.8, c1: '#a5d8ff', c2: '#1c7ed6' }
+      ];
+      baubles.forEach((b) => {
+        const bg = ctx.createRadialGradient(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.15, b.x, b.y, b.r);
+        bg.addColorStop(0, b.c1);
+        bg.addColorStop(1, b.c2);
+        ctx.fillStyle = bg;
+        circle(ctx, b.x, b.y, b.r);
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        circle(ctx, b.x - b.r * 0.32, b.y - b.r * 0.32, b.r * 0.28);
+      });
+
+      // 6) 트리 아래 아기자기한 크리스마스 선물 상자 3개
+      const gifts = [
+        { x: -22, y: 18, w: 14, h: 11, box: '#ff6b6b', rib: '#ffe066' },
+        { x: 10,  y: 19, w: 15, h: 10, box: '#74c0fc', rib: '#ff6fa8' },
+        { x: -5,  y: 21, w: 12, h: 9,  box: '#ffd43b', rib: '#e03131' }
+      ];
+      gifts.forEach((gf) => {
+        ctx.fillStyle = gf.box;
+        ctx.strokeStyle = 'rgba(60,30,40,0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(gf.x, gf.y, gf.w, gf.h, 2) : ctx.rect(gf.x, gf.y, gf.w, gf.h);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = gf.rib;
+        ctx.fillRect(gf.x + gf.w / 2 - 1.5, gf.y, 3, gf.h);
+        ctx.fillRect(gf.x, gf.y + gf.h / 2 - 1.3, gf.w, 2.6);
+      });
+    }
+
+    // 7) 실시간 반짝반짝 빛나는 크리스마스 전구 (13개, 색상·위상 교차 반짝임!)
+    const lights = [
+      { x: 0,   y: -66, col: '#ffe066', glow: 'rgba(255,224,102,' },
+      { x: -8,  y: -52, col: '#ff6b6b', glow: 'rgba(255,107,107,' },
+      { x: 9,   y: -50, col: '#74c0fc', glow: 'rgba(116,192,252,' },
+      { x: -14, y: -33, col: '#ffe066', glow: 'rgba(255,224,102,' },
+      { x: 3,   y: -36, col: '#ff85c0', glow: 'rgba(255,133,192,' },
+      { x: 16,  y: -30, col: '#69db7c', glow: 'rgba(105,219,124,' },
+      { x: -20, y: -17, col: '#ff6b6b', glow: 'rgba(255,107,107,' },
+      { x: -4,  y: -14, col: '#ffe066', glow: 'rgba(255,224,102,' },
+      { x: 11,  y: -19, col: '#74c0fc', glow: 'rgba(116,192,252,' },
+      { x: 22,  y: -8,  col: '#ffe066', glow: 'rgba(255,224,102,' },
+      { x: -26, y: 1,   col: '#74c0fc', glow: 'rgba(116,192,252,' },
+      { x: 2,   y: 3,   col: '#ff85c0', glow: 'rgba(255,133,192,' },
+      { x: 27,  y: 3,   col: '#ff6b6b', glow: 'rgba(255,107,107,' }
+    ];
+    lights.forEach((lt, i) => {
+      const wave = 0.5 + 0.5 * Math.sin(t * 4.8 + i * 1.15);
+      const boost = Math.min(1, wave + tapGlow * 0.7);
+      const glowR = 5.5 + boost * 6.5;
+      const lg = ctx.createRadialGradient(lt.x, lt.y, 0.8, lt.x, lt.y, glowR);
+      lg.addColorStop(0, lt.glow + (0.55 + boost * 0.45).toFixed(2) + ')');
+      lg.addColorStop(0.55, lt.glow + (0.22 + boost * 0.25).toFixed(2) + ')');
+      lg.addColorStop(1, lt.glow + '0)');
+      ctx.fillStyle = lg;
+      circle(ctx, lt.x, lt.y, glowR);
+
+      ctx.fillStyle = boost > 0.72 ? '#ffffff' : lt.col;
+      circle(ctx, lt.x, lt.y, 2.2 + boost * 0.9);
+    });
+
+    // 8) 꼭대기 황금 별 (펄스 후광 + 5각 입체 별 + 반짝임!)
+    const starY = -85;
+    const stPulse = 0.75 + 0.25 * Math.sin(t * 5.2) + tapGlow * 0.4;
+    const sg = ctx.createRadialGradient(0, starY, 2, 0, starY, 17 * stPulse);
+    sg.addColorStop(0, 'rgba(255, 243, 191, 0.95)');
+    sg.addColorStop(0.5, 'rgba(255, 212, 59, 0.45)');
+    sg.addColorStop(1, 'rgba(255, 212, 59, 0)');
+    ctx.fillStyle = sg;
+    circle(ctx, 0, starY, 17 * stPulse);
+
+    ctx.save();
+    ctx.translate(0, starY);
+    ctx.rotate(Math.sin(t * 2.2) * 0.08);
+    ctx.fillStyle = '#ffd43b';
+    ctx.strokeStyle = '#e67700';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 === 0 ? 10.5 : 4.8;
+      const a = (i * Math.PI) / 5 - Math.PI / 2;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fff9db';
+    circle(ctx, -1.5, -1.5, 2.5);
+    ctx.restore();
+
+    sparkle(ctx, -14, starY - 5, 4.5 + Math.sin(t * 6) * 1.5, '#fff3bf', 0.85);
+    sparkle(ctx, 15, starY - 2, 3.8 + Math.cos(t * 5.5) * 1.3, '#ffe066', 0.85);
+
+    ctx.restore();
+  }
+
   const api = {
     ANIMAL_SPECIES,
     ACCESSORIES,
     YISEO_SLOTS,
     YISEO_ITEMS,
+    isChristmasSeason,
     sparkle,
     drawCloud,
     drawRainbow,
@@ -1679,6 +1874,7 @@
     drawMeadowBackdrop,
     pickRandomEnv,
     drawDynamicBackdrop,
+    drawChristmasTree,
     drawYiseoPortrait,
     drawYiseo,
     drawYiseoItemIcon,
