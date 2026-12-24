@@ -74,7 +74,14 @@
     ['y_hand_teddy',     'sprites/y_hand_teddy.png'],
     ['y_hand_bouquet',   'sprites/y_hand_bouquet.png'],
     ['y_hand_balloon',   'sprites/y_hand_balloon.png'],
-    ['y_hand_umbrella',  'sprites/y_hand_umbrella.png']
+    ['y_hand_umbrella',  'sprites/y_hand_umbrella.png'],
+    // 이서 풀바디 의상 착용 스프라이트 6종 (나노 바나나 일체형)
+    ['yiseo_out_pink',   'sprites/yiseo_out_pink.png'],
+    ['yiseo_out_ice',    'sprites/yiseo_out_ice.png'],
+    ['yiseo_out_sun',    'sprites/yiseo_out_sun.png'],
+    ['yiseo_out_magic',  'sprites/yiseo_out_magic.png'],
+    ['yiseo_out_berry',  'sprites/yiseo_out_berry.png'],
+    ['yiseo_out_fairy',  'sprites/yiseo_out_fairy.png']
   ];
   if (typeof Image !== 'undefined') {
     for (const [key, src] of SPRITE_LIST) {
@@ -176,49 +183,77 @@
     return true;
   }
 
-  function drawYiseoEquippedLayer(ctx, itemId, t) {
+  // 포즈별 이서 부위 앵커 좌표 (drawH=76 기준 로컬 좌표계)
+  const YISEO_ANCHORS = {
+    dressed: { headX: 0,    headTopY: -42.5, eyeX: 0,    eyeY: -26.5, backX: 0,    backY: -3, handX: 19,    handY: 1.5, handSide: 1 },
+    default: { headX: 1.5,  headTopY: -42.5, eyeX: 1.5,  eyeY: -26.5, backX: 1.0,  backY: -3, handX: 22.5,  handY: -20, handSide: 1 },
+    walk1:   { headX: -1.5, headTopY: -42.5, eyeX: -0.5, eyeY: -26.5, backX: -2.0, backY: -3, handX: -17.5, handY: 5,   handSide: -1 },
+    walk2:   { headX: 1.5,  headTopY: -42.5, eyeX: 3.5,  eyeY: -26.5, backX: 0.0,  backY: -3, handX: 20.5,  handY: 1.5, handSide: 1 }
+  };
+
+  function drawYiseoEquippedLayer(ctx, itemId, t, poseKey = 'default') {
     if (!itemId) return;
     const sp = getSprite(itemId);
     if (!sp) return;
     const item = YISEO_ITEMS.find(i => i.id === itemId);
     if (!item) return;
 
-    // 부위별 정밀 위치 & 크기 (drawH=76 기준 로컬 좌표계)
-    let x = 0, y = 0, w = 26, flapX = 1, rot = 0;
+    const a = YISEO_ANCHORS[poseKey] || YISEO_ANCHORS.default;
+    let x = 0, y = 0, w = 26, flapX = 1, rot = 0, flipX = 1;
+    let useShadow = true;
+
     if (item.slot === 'wings') {
       const isCape = itemId === 'y_wing_cape' || itemId === 'y_wing_star';
-      x = 1;
-      y = isCape ? 8 : 3;
-      w = isCape ? 46 : 62;
-      flapX = isCape ? 1 : (0.94 + Math.sin(t * 7.5) * 0.07);
+      x = a.backX;
+      y = isCape ? (a.backY + 5) : a.backY;
+      w = isCape ? 48 : 60;
+      flapX = isCape ? 1 : (0.94 + Math.sin(t * 7.5) * 0.06);
+      useShadow = false;
     } else if (item.slot === 'outfit') {
-      x = 1;
+      // 풀바디 의상 스프라이트 로딩 전 폴백
+      x = a.backX;
       y = 9.5;
       w = 34;
     } else if (item.slot === 'head') {
-      x = 1;
-      if (itemId === 'y_head_bunny' || itemId === 'y_head_unicorn') { y = -41; w = 28; }
-      else if (itemId === 'y_head_beret') { y = -37; w = 31; rot = -0.06; }
-      else if (itemId === 'y_head_flower') { y = -35; w = 30; }
-      else if (itemId === 'y_head_ribbon') { y = -39; w = 29; }
-      else { y = -38; w = 26; } // tiara
+      x = a.headX;
+      if (itemId === 'y_head_bunny')         { y = a.headTopY + 1.5; w = 27.5; }
+      else if (itemId === 'y_head_unicorn')  { y = a.headTopY + 0.5; w = 27.5; }
+      else if (itemId === 'y_head_beret')    { x += 1.5; y = a.headTopY + 2.5; w = 31; rot = 0.08; }
+      else if (itemId === 'y_head_flower')   { y = a.headTopY + 6.5; w = 29; }
+      else if (itemId === 'y_head_ribbon')   { y = a.headTopY + 3.5; w = 27; }
+      else                                   { y = a.headTopY + 2;   w = 23; } // tiara
     } else if (item.slot === 'face') {
-      x = 1;
-      y = -20.5;
-      w = itemId === 'y_face_mask' ? 28 : 25.5;
+      x = a.eyeX;
+      y = itemId === 'y_face_mask' ? (a.eyeY - 0.5) : a.eyeY;
+      w = itemId === 'y_face_mask' ? 25.5 : 23.5;
     } else if (item.slot === 'hand') {
-      if (itemId === 'y_hand_balloon') { x = 23; y = -20; w = 24; rot = Math.sin(t * 3.5) * 0.08; }
-      else if (itemId === 'y_hand_umbrella') { x = 21; y = -16; w = 32; rot = 0.14; }
-      else if (itemId === 'y_hand_wand') { x = 23; y = -9; w = 21; rot = 0.18 + Math.sin(t * 5) * 0.08; }
-      else if (itemId === 'y_hand_icecream') { x = 22; y = -7; w = 13; rot = 0.12; }
-      else if (itemId === 'y_hand_teddy') { x = 19; y = 4; w = 19; rot = 0.08; }
-      else { x = 21; y = 1; w = 20; rot = 0.15; } // bouquet
+      const s = a.handSide;
+      flipX = s;
+      if (itemId === 'y_hand_balloon') {
+        x = a.handX + 2 * s; y = a.handY - 16.5; w = 22; rot = Math.sin(t * 3.5) * 0.07;
+      } else if (itemId === 'y_hand_umbrella') {
+        x = a.handX + 2 * s; y = a.handY - 13.5; w = 30; rot = 0.14 * s;
+      } else if (itemId === 'y_hand_wand') {
+        x = a.handX + 5 * s; y = a.handY - 6.5; w = 19; rot = (0.22 + Math.sin(t * 5) * 0.08) * s;
+      } else if (itemId === 'y_hand_icecream') {
+        x = a.handX + 1.5 * s; y = a.handY - 7.5; w = 10.5; rot = 0.14 * s;
+      } else if (itemId === 'y_hand_teddy') {
+        x = a.handX - 1 * s; y = a.handY; w = 18; rot = -0.06 * s;
+      } else { // bouquet
+        x = a.handX + 1.5 * s; y = a.handY - 5; w = 18.5; rot = 0.16 * s;
+      }
     }
 
     ctx.save();
     ctx.translate(x, y);
     if (rot) ctx.rotate(rot);
-    if (flapX !== 1) ctx.scale(flapX, 1);
+    if (flapX !== 1 || flipX !== 1) ctx.scale(flapX * flipX, 1);
+    if (useShadow) {
+      ctx.shadowColor = 'rgba(45, 22, 40, 0.28)';
+      ctx.shadowBlur = 2.5;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 1.2;
+    }
     const drawW = w;
     const drawH = drawW * (sp.height / Math.max(1, sp.width));
     ctx.drawImage(sp, -drawW / 2, -drawH / 2, drawW, drawH);
@@ -676,33 +711,46 @@
       ctx.rotate(rot);
       ctx.scale(sc * facing * sx, sc * sy);
 
+      const eq = opts.equipped || null;
+      const dressedKey = (eq && eq.outfit) ? ('yiseo_' + eq.outfit.slice(2)) : null;
+      const dressedSp = dressedKey ? getSprite(dressedKey) : null;
+
       let activeImg = spriteImg;
-      if (walking && !action && walk1Ready && walk2Ready) {
+      let poseKey = 'default';
+      if (dressedSp) {
+        activeImg = dressedSp;
+        poseKey = 'dressed';
+      } else if (walking && !action && walk1Ready && walk2Ready) {
         // 왼발/오른발 번갈아 아장아장 걷기 프레임!
-        activeImg = (Math.floor(t * 5.2) % 2 === 0) ? walk1Img : walk2Img;
+        const isStep1 = (Math.floor(t * 5.2) % 2 === 0);
+        activeImg = isStep1 ? walk1Img : walk2Img;
+        poseKey = isStep1 ? 'walk1' : 'walk2';
       }
 
       const drawH = 76;
       const drawW = drawH * (activeImg.width / Math.max(1, activeImg.height));
-      const eq = opts.equipped || null;
 
       // 1) 등 뒤 레이어: 날개 / 망토
-      if (eq && eq.wings) drawYiseoEquippedLayer(ctx, eq.wings, t);
+      if (eq && eq.wings) drawYiseoEquippedLayer(ctx, eq.wings, t, poseKey);
 
-      // 2) 이서 본체 스프라이트
+      // 2) 이서 본체 스프라이트 (의상 장착 시 나노 바나나 일체형 풀바디 스프라이트 직접 렌더링!)
       ctx.drawImage(activeImg, -drawW / 2, -drawH * 0.56, drawW, drawH);
 
-      // 3) 앞 레이어: 의상 -> 머리장식 -> 안경/얼굴 -> 소품
+      // 3) 앞 레이어: (폴백 의상) -> 머리장식 -> 안경/얼굴 -> 소품
       if (eq) {
-        if (eq.outfit) drawYiseoEquippedLayer(ctx, eq.outfit, t);
-        if (eq.head)   drawYiseoEquippedLayer(ctx, eq.head, t);
-        if (eq.face)   drawYiseoEquippedLayer(ctx, eq.face, t);
-        if (eq.hand)   drawYiseoEquippedLayer(ctx, eq.hand, t);
+        if (eq.outfit && !dressedSp) drawYiseoEquippedLayer(ctx, eq.outfit, t, poseKey);
+        if (eq.head)   drawYiseoEquippedLayer(ctx, eq.head, t, poseKey);
+        if (eq.face)   drawYiseoEquippedLayer(ctx, eq.face, t, poseKey);
+        if (eq.hand)   drawYiseoEquippedLayer(ctx, eq.hand, t, poseKey);
       }
 
-      // 별 마법봉 끝 반짝이 효과 (항상 은은하게, 마법 동작 시 크게!)
+      // 별 마법봉 끝 반짝이 효과 (기본 스프라이트이거나 하트 마법봉 장착 시!)
       const spR = action === 'magic' ? 11 : (5 + Math.sin(t * 7) * 2);
-      sparkle(ctx, -drawW * 0.36, -drawH * 0.04, spR, '#fff3bf', 0.85);
+      if (!dressedSp) {
+        sparkle(ctx, -drawW * 0.36, -drawH * 0.04, spR, '#fff3bf', 0.85);
+      } else if (eq && eq.hand === 'y_hand_wand') {
+        sparkle(ctx, 29, -12, spR, '#fff3bf', 0.9);
+      }
       if (action === 'magic') {
         sparkle(ctx, -drawW * 0.44, -drawH * 0.18, 7, '#ff85c0', 0.9);
         sparkle(ctx, drawW * 0.25, -drawH * 0.35, 7, '#ffe066', 0.9);
@@ -1008,22 +1056,88 @@
     return true;
   }
 
-  // 동물 악세사리 렌더링 (나노 바나나 3D 스프라이트 직접 착용!)
-  function drawAccessory(ctx, accId) {
+  // 동물 종별 악세사리 정밀 밀착 앵커 (drawH=54 기준)
+  const PET_ACC_ANCHORS = {
+    bunny: {
+      crown:   { x: 0,  y: -18, w: 20 },
+      ribbon:  { x: 0,  y: -17, w: 22 },
+      hat:     { x: 0,  y: -22, w: 27 },
+      glasses: { x: 0,  y: -1,  w: 23 },
+      flower:  { x: 8,  y: -15, w: 14 },
+      scarf:   { x: 0,  y: 15,  w: 21 }
+    },
+    chick: {
+      crown:   { x: 0,  y: -24, w: 22 },
+      ribbon:  { x: 0,  y: -23, w: 23 },
+      hat:     { x: 0,  y: -27, w: 28 },
+      glasses: { x: 0,  y: -8,  w: 23 },
+      flower:  { x: 9,  y: -19, w: 14 },
+      scarf:   { x: 0,  y: 11,  w: 21 }
+    },
+    cat: {
+      crown:   { x: -1, y: -23, w: 21 },
+      ribbon:  { x: -1, y: -22, w: 22 },
+      hat:     { x: -1, y: -26, w: 28 },
+      glasses: { x: -1, y: -5,  w: 24 },
+      flower:  { x: 9,  y: -19, w: 14 },
+      scarf:   { x: -1, y: 14,  w: 21 }
+    },
+    bear: {
+      crown:   { x: 0,  y: -24, w: 22 },
+      ribbon:  { x: 0,  y: -23, w: 23 },
+      hat:     { x: 0,  y: -27, w: 29 },
+      glasses: { x: 0,  y: -5,  w: 24 },
+      flower:  { x: 10, y: -19, w: 14 },
+      scarf:   { x: 0,  y: 14,  w: 21 }
+    },
+    fox: {
+      crown:   { x: 0,  y: -22, w: 21 },
+      ribbon:  { x: 0,  y: -21, w: 22 },
+      hat:     { x: 0,  y: -25, w: 28 },
+      glasses: { x: 0,  y: -3,  w: 24 },
+      flower:  { x: 9,  y: -18, w: 14 },
+      scarf:   { x: 0,  y: 14,  w: 21 }
+    },
+    puppy: {
+      crown:   { x: 0,  y: -24, w: 22 },
+      ribbon:  { x: 0,  y: -23, w: 23 },
+      hat:     { x: 0,  y: -27, w: 29 },
+      glasses: { x: 0,  y: -5,  w: 24 },
+      flower:  { x: 10, y: -19, w: 14 },
+      scarf:   { x: 0,  y: 14,  w: 21 }
+    },
+    panda: {
+      crown:   { x: 0,  y: -24, w: 22 },
+      ribbon:  { x: 0,  y: -23, w: 23 },
+      hat:     { x: 0,  y: -27, w: 29 },
+      glasses: { x: 0,  y: -5,  w: 24 },
+      flower:  { x: 10, y: -19, w: 14 },
+      scarf:   { x: 0,  y: 14,  w: 21 }
+    },
+    sheep: {
+      crown:   { x: 0,  y: -25, w: 22 },
+      ribbon:  { x: 0,  y: -24, w: 23 },
+      hat:     { x: 0,  y: -28, w: 29 },
+      glasses: { x: -1, y: -5,  w: 23 },
+      flower:  { x: 10, y: -19, w: 14 },
+      scarf:   { x: -1, y: 14,  w: 21 }
+    }
+  };
+
+  // 동물 악세사리 렌더링 (나노 바나나 3D 스프라이트 + 종별 정밀 밀착 & 접촉 그림자!)
+  function drawAccessory(ctx, accId, petId = null) {
     if (!accId) return;
     const sp = getSprite('acc_' + accId);
     if (sp) {
-      const layout = {
-        crown:   { x: 0,  y: -25, w: 26 },
-        ribbon:  { x: 0,  y: -24, w: 26 },
-        hat:     { x: 0,  y: -28, w: 34 },
-        glasses: { x: 0,  y: -5,  w: 30 },
-        flower:  { x: 11, y: -19, w: 19 },
-        scarf:   { x: 0,  y: 12,  w: 28 }
-      }[accId] || { x: 0, y: -24, w: 26 };
+      const speciesMap = (petId && PET_ACC_ANCHORS[petId]) ? PET_ACC_ANCHORS[petId] : PET_ACC_ANCHORS.bear;
+      const layout = speciesMap[accId] || { x: 0, y: -23, w: 22 };
 
       ctx.save();
       ctx.translate(layout.x, layout.y);
+      ctx.shadowColor = 'rgba(45, 22, 40, 0.28)';
+      ctx.shadowBlur = 2.2;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 1.1;
       const drawW = layout.w;
       const drawH = drawW * (sp.height / Math.max(1, sp.width));
       ctx.drawImage(sp, -drawW / 2, -drawH / 2, drawW, drawH);
@@ -1085,10 +1199,7 @@
       const drawW = drawH * (petSp.width / Math.max(1, petSp.height));
       ctx.drawImage(petSp, -drawW / 2, -drawH * 0.54, drawW, drawH);
       if (accessory) {
-        ctx.save();
-        ctx.translate(0, -4);
-        drawAccessory(ctx, accessory);
-        ctx.restore();
+        drawAccessory(ctx, accessory, petId);
       }
       ctx.restore();
       return;
