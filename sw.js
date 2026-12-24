@@ -1,5 +1,5 @@
 // 자동 업데이트 지원(Network-First) + 오프라인 실행용 서비스 워커
-const CACHE = 'yiseo-adventure-v4.2.1';
+const CACHE = 'yiseo-adventure-v4.2.2';
 const FILES = [
   './',
   './index.html',
@@ -96,11 +96,14 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Network-First: 온라인이면 항상 최신 업데이트를 받아오고 캐시 갱신, 오프라인이면 캐시 사용
+// Network-First (HTTP 캐시 재검증 포함): 온라인이면 항상 최신 업데이트를 받아오고 캐시 갱신, 오프라인이면 캐시 사용
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  const req = e.request.url.startsWith(self.location.origin)
+    ? new Request(e.request, { cache: 'no-cache' })
+    : e.request;
   e.respondWith(
-    fetch(e.request)
+    fetch(req)
       .then((res) => {
         if (res && res.status === 200) {
           const clone = res.clone();
