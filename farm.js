@@ -90,8 +90,9 @@
     let wardrobeOpen = false;
     let wardrobeSlot = 'head';
 
-    // 화려한 알 부화 애니메이션 상태
+    // 화려한 알 부화 애니메이션 & Lv.20 스페셜 진화 배너 상태
     let hatchAnim = null; // { t, duration, animal, shells: [], particles: [] }
+    let evoBanner = null; // { name, speciesId, t, dur }
     let particles = [];
 
     function spawnParticles(x, y, colors, count = 18) {
@@ -169,12 +170,23 @@
       farmSave.eggs -= 1;
       farmSave.totalHatched += 1;
 
-      // 미보유 동물 우선 랜덤 선택
+      // 미보유 동물 우선 선택 + 신비의 동물(unique: true)은 유일하게 1마리만 등장(중복 불가!)
       const ownedSpecies = new Set(farmSave.animals.map(a => a.speciesId));
       const speciesPool = Art ? Art.ANIMAL_SPECIES : [{ id: 'bunny', name: '아기 토끼', emoji: '🐰' }];
-      const unowned = speciesPool.filter(s => !ownedSpecies.has(s.id));
-      const pool = unowned.length > 0 ? unowned : speciesPool;
-      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      const unownedMythics = speciesPool.filter(s => s.unique && !ownedSpecies.has(s.id));
+      const unownedNormals = speciesPool.filter(s => !s.unique && !ownedSpecies.has(s.id));
+      const allNormals = speciesPool.filter(s => !s.unique);
+
+      let chosen;
+      if (unownedMythics.length > 0 && (unownedNormals.length === 0 || Math.random() < 0.25)) {
+        // 신비의 동물 등장! (보유 후에는 영구 제외되어 절대 중복되지 않음)
+        chosen = unownedMythics[Math.floor(Math.random() * unownedMythics.length)];
+      } else if (unownedNormals.length > 0) {
+        chosen = unownedNormals[Math.floor(Math.random() * unownedNormals.length)];
+      } else {
+        const fallbackPool = allNormals.length > 0 ? allNormals : speciesPool;
+        chosen = fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
+      }
 
       const newAnimal = {
         uid: 'pet_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
@@ -337,18 +349,30 @@
       }
       if (!common.spendPoints(FEED_COST)) return false;
 
+      const prevLv = animal.lv || 1;
       animal.feedCount = (animal.feedCount || 0) + 1;
       animal.lv = 1 + Math.floor(animal.feedCount / 2);
+      const justEvolved = prevLv < 20 && animal.lv >= 20;
       persist();
 
       const r = roamers.find(x => x.uid === animal.uid);
       if (r) {
-        r.happyT = 2.4;
-        r.bubble = '냠냠! 맛있어요 💖';
-        r.bubbleT = 2.2;
-        spawnParticles(r.x, r.y - 10, ['#ff6fa8', '#ffd43b', '#ff8787', '#69db7c'], 20);
+        r.happyT = justEvolved ? 4.0 : 2.4;
+        if (justEvolved) {
+          r.action = 'spin';
+          r.actionT = 0;
+          r.actionDur = 1.6;
+          r.bubble = '👑✨ 스페셜 진화 변신!! ✨';
+          r.bubbleT = 3.6;
+          spawnParticles(r.x, r.y - 12, ['#ffd43b', '#ff6fa8', '#b197fc', '#74c0fc', '#fff3bf'], 48);
+          evoBanner = { name: animal.name, speciesId: animal.speciesId, t: 0, dur: 4.0 };
+        } else {
+          r.bubble = animal.lv >= 20 ? '✨ 반짝반짝 힘나요! 🌟' : '냠냠! 맛있어요 💖';
+          r.bubbleT = 2.2;
+          spawnParticles(r.x, r.y - 10, ['#ff6fa8', '#ffd43b', '#ff8787', '#69db7c'], 20);
+        }
       }
-      sfx('correct');
+      sfx(justEvolved ? 'win' : 'correct');
       return true;
     }
 
@@ -485,15 +509,22 @@
           Art.sparkle(ctx, cx + 58, cy - 38, 10, '#ff85c0', 1);
         }
 
-        // 축하 카드
-        panel(cy + 78, 140, 310);
-        text(`🎉 ${hatchAnim.species.name} 탄생!`, W / 2, cy + 114, 24, '#d63384', 'center', null, 800);
-        text(hatchAnim.species.desc, W / 2, cy + 144, 13.5, '#5f3dc4', 'center', null, 700);
+        // 축하 카드 (신비의 동물 특별 연출!)
+        const isMyth = hatchAnim.species && hatchAnim.species.rarity === 'mythic';
+        panel(cy + 78, isMyth ? 156 : 140, 316);
+        if (isMyth) {
+          text('✨ 전설의 신비 동물 탄생! (유일) ✨', W / 2, cy + 98, 12.5, '#7048e8', 'center', '#fff3bf', 800);
+          text(`${hatchAnim.species.emoji} ${hatchAnim.species.name}!`, W / 2, cy + 124, 23, '#d63384', 'center', null, 800);
+          text(hatchAnim.species.desc, W / 2, cy + 150, 12.5, '#5f3dc4', 'center', null, 700);
+        } else {
+          text(`🎉 ${hatchAnim.species.name} 탄생!`, W / 2, cy + 114, 24, '#d63384', 'center', null, 800);
+          text(hatchAnim.species.desc, W / 2, cy + 144, 13.5, '#5f3dc4', 'center', null, 700);
+        }
 
         if (t >= 2.2) {
-          button(75, cy + 162, 210, 44, '농장에서 만나기! 💖', () => {
+          button(75, cy + (isMyth ? 174 : 162), 210, 44, '농장에서 만나기! 💖', () => {
             hatchAnim = null;
-          }, '#ff6fa8', '#ffffff');
+          }, isMyth ? '#845ef7' : '#ff6fa8', '#ffffff');
         }
 
         // 화이트 플래시 서서히 사라짐
@@ -540,15 +571,17 @@
       r.happyT = 1.6;
       r.waitT = 1.5;
 
+      const petData = farmSave.animals.find(a => a.uid === r.uid);
+      const isEvo = !!(petData && petData.lv >= 20);
       if (act === 'spin') {
-        r.bubble = '깡총! 신나요! 🎵';
+        r.bubble = isEvo ? '✨ 스페셜 변신 파워! 🌟' : '깡총! 신나요! 🎵';
         r.bubbleT = 1.7;
-        spawnParticles(r.x, r.y - 10, ['#ffd43b', '#74c0fc', '#ff85c0'], 18);
-        sfx('correct');
+        spawnParticles(r.x, r.y - 10, ['#ffd43b', '#74c0fc', '#ff85c0', '#b197fc'], isEvo ? 30 : 18);
+        sfx(isEvo ? 'win' : 'correct');
       } else {
-        r.bubble = '이서야 좋아해! 💖';
+        r.bubble = isEvo ? '반짝반짝 전설의 친구! 💖' : '이서야 좋아해! 💖';
         r.bubbleT = 1.7;
-        spawnParticles(r.x, r.y - 10, ['#ff6fa8', '#ffa8a8', '#fff0f6'], 16);
+        spawnParticles(r.x, r.y - 10, ['#ff6fa8', '#ffa8a8', '#fff0f6', '#ffd43b'], isEvo ? 26 : 16);
         sfx('click');
       }
       return act;
@@ -719,16 +752,28 @@
           ctx.restore();
         }
 
+        const isEvo = animal.lv >= 20;
+        const spMeta = Art && Art.ANIMAL_SPECIES ? Art.ANIMAL_SPECIES.find(s => s.id === animal.speciesId) : null;
+        const isMyth = !!(spMeta && spMeta.rarity === 'mythic');
+
         if (Art) {
           const mood = (r.happyT > 0 || r.action || isDragP) ? 'happy' : 'normal';
-          const sc = (0.98 + Math.min(0.24, (animal.lv - 1) * 0.045)) * (isDragP ? 1.1 : 1);
+          const evoBoost = isEvo ? 1.12 : 1.0;
+          const sc = (0.98 + Math.min(0.24, (animal.lv - 1) * 0.045)) * evoBoost * (isDragP ? 1.1 : 1);
           Art.drawPet(ctx, animal.speciesId, r.x, r.y - (isDragP ? 8 : 0), sc, time + r.x * 0.05, mood, animal.accessory, {
             action: r.action,
-            actionP: r.action ? Math.min(1, r.actionT / r.actionDur) : 0
+            actionP: r.action ? Math.min(1, r.actionT / r.actionDur) : 0,
+            lv: animal.lv,
+            evolved: isEvo
           });
         }
 
-        text(`${animal.name} Lv.${animal.lv}`, r.x, r.y + 34, 10, '#ffffff', 'center', '#4a2350', 800);
+        const labelStr = isEvo
+          ? `👑✨ ${animal.name} Lv.${animal.lv} ★`
+          : (isMyth ? `✨ ${animal.name} Lv.${animal.lv}` : `${animal.name} Lv.${animal.lv}`);
+        const labelCol = isEvo ? '#fff3bf' : (isMyth ? '#ffe3f1' : '#ffffff');
+        const labelStroke = isEvo ? '#9c36b5' : (isMyth ? '#5f3dc4' : '#4a2350');
+        text(labelStr, r.x, r.y + (isEvo ? 38 : 34), isEvo ? 10.5 : 10, labelCol, 'center', labelStroke, 800);
 
         if (r.bubbleT > 0 && r.bubble) {
           ctx.fillStyle = 'rgba(255,255,255,0.95)';
@@ -802,7 +847,13 @@
         const ownedCnt = (farmSave.yiseo.ownedItems || []).length;
         text(`이서 Lv.${yLv}  ·  Lv.${nextMilestone} 달성 시 🎁 3택1 선물! (${ownedCnt}/30)`, W / 2, 551, 11, '#d63384', 'center', null, 800);
       } else if (selAnimal) {
-        text(`${selAnimal.name} Lv.${selAnimal.lv}  ·  캐릭터를 터치/드래그해 보세요!`, W / 2, 551, 11.5, '#5f3dc4', 'center', null, 700);
+        const spMeta = Art && Art.ANIMAL_SPECIES ? Art.ANIMAL_SPECIES.find(s => s.id === selAnimal.speciesId) : null;
+        const mythTag = (spMeta && spMeta.rarity === 'mythic') ? '✨[신비] ' : '';
+        if (selAnimal.lv >= 20) {
+          text(`👑✨ ${mythTag}${selAnimal.name} Lv.${selAnimal.lv} · 스페셜 변신 완료! 🌟`, W / 2, 551, 11, '#9c36b5', 'center', null, 800);
+        } else {
+          text(`${mythTag}${selAnimal.name} Lv.${selAnimal.lv} · Lv.20 달성 시 ✨ 스페셜 변신!`, W / 2, 551, 11, '#5f3dc4', 'center', null, 700);
+        }
       } else {
         text(`🥚 알 ${farmSave.eggs}개 보유  ·  이서를 터치해 키워보세요!`, W / 2, 551, 11.5, '#d63384', 'center', null, 700);
       }
@@ -831,6 +882,25 @@
       }
 
       // (파티클은 위 월드 레이어에서 이미 렌더링됨)
+
+      // Lv.20 스페셜 진화 변신 축하 배너!
+      if (evoBanner) {
+        evoBanner.t += dt;
+        if (evoBanner.t >= evoBanner.dur) {
+          evoBanner = null;
+        } else {
+          const alpha = evoBanner.t > evoBanner.dur - 0.6 ? (evoBanner.dur - evoBanner.t) / 0.6 : 1;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+          const by = 84 + Math.sin(evoBanner.t * 6) * 2.5;
+          ctx.fillStyle = 'rgba(255, 243, 191, 0.96)';
+          rrect(24, by, W - 48, 50, 18);
+          ctx.strokeStyle = '#f59f00'; ctx.lineWidth = 3; ctx.stroke();
+          text(`👑✨ ${evoBanner.name} Lv.20 스페셜 변신!! ✨`, W / 2, by + 18, 13.5, '#d63384', 'center', null, 800);
+          text('황금 천사 날개 & 별빛 헤일로가 빛나요! 🌟', W / 2, by + 37, 11, '#5f3dc4', 'center', null, 700);
+          ctx.restore();
+        }
+      }
 
       // 이서 부위별 옷장 팝업 (5개 부위 × 6종 = 30종!)
       if (wardrobeOpen && Art && Art.YISEO_SLOTS && Art.YISEO_ITEMS) {

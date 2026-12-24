@@ -57,9 +57,11 @@
     const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 
     const SAVE = 'mathping_v1';
-    const save = { level: 1, max: 1, todayDate: common.getTodayStr(), todayFails: 0 };
+    const save = { level: 1, max: 1, halfReward: false, todayDate: common.getTodayStr(), todayFails: 0 };
     try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE) || '{}')); } catch (e) {}
     const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch (e) {} };
+    const isHalfReward = () => (level < (save.max || 1)) || !!save.halfReward;
+    const getRewardPoints = () => (isHalfReward() ? 5 : 10);
 
     function checkDailyReset() {
       const today = common.getTodayStr();
@@ -141,8 +143,10 @@
       save.todayFails = (save.todayFails || 0) + 1;
       failPrevLevel = level;
       if (fromQuiz) {
+        save.max = Math.max(save.max || 1, failPrevLevel);
         level = Math.max(1, level - 1);
         save.level = level;
+        save.halfReward = true;
         persist();
         state = 'quizLevelDown';
       } else {
@@ -323,10 +327,11 @@
     function answer(v) {
       if (quiz.good > 0 || state !== 'quiz') return;
       if (v === quiz.prob.ans) {
-        sfx.good(); quiz.good = 0.85; quiz.msg = '정답이에요! +10 P ⭐';
+        const pts = getRewardPoints();
+        sfx.good(); quiz.good = 0.85; quiz.msg = `정답이에요! +${pts} P ⭐`;
         burst(W / 2, 200, '#ffd34d', 18);
-        // 오직 수학 문제 정답일 때만 포인트 지급!
-        if (common.addPoints) common.addPoints(10, W / 2, 180);
+        // 오직 수학 문제 정답일 때만 포인트 지급! (레벨 다운 구간은 절반 +5 P)
+        if (common.addPoints) common.addPoints(pts, W / 2, 180);
       } else {
         sfx.bad();
         quiz.wrong.add(v);
@@ -358,7 +363,9 @@
         if (quiz.good <= 0) {
           quiz.idx++;
           if (quiz.idx >= quiz.spec.count) {
-            save.level = level + 1; save.max = Math.max(save.max, level + 1); persist();
+            save.level = level + 1; save.max = Math.max(save.max || 1, level + 1);
+            if (save.level >= save.max) save.halfReward = false;
+            persist();
             level = save.level;
             // 레벨 클리어 시 다음 랜덤 게임 배정!
             nextAssignedMode = common.onModeCleared ? common.onModeCleared('math') : 'racing';
@@ -484,6 +491,9 @@
 
       panel(70, 230);
       text(`Lv ${level} 수학 문제 (${q.idx + 1}/${q.spec.count})`, W / 2, 105, 20, '#fff', 'center', '#8a5cd6');
+      if (isHalfReward()) {
+        text('⚠️ 레벨 다운 복습 구간: 정답 시 코인 절반 (+5 P)', W / 2, 123, 10.5, '#d9480f', 'center', null, 700);
+      }
       const n = q.spec.count, gap = Math.min(26, 280 / n);
       for (let i = 0; i < n; i++) {
         ctx.fillStyle = i < q.idx ? '#ffc61a' : '#e6dcef';
@@ -519,9 +529,10 @@
       panel(160, 380);
       text('하트 소진! 레벨 다운 😢', W / 2, 205, 26, '#ff4f9a', 'center', '#fff');
       text('문제를 틀려 하트가 모두 소진되었어요.', W / 2, 245, 16, '#6a3cb6', 'center', '#fff');
-      text(`레벨 1단계 하향: Lv ${failPrevLevel} ➔ Lv ${level}`, W / 2, 280, 20, '#ff4f9a', 'center', '#fff');
+      text(`레벨 1단계 하향: Lv ${failPrevLevel} ➔ Lv ${level}`, W / 2, 276, 20, '#ff4f9a', 'center', '#fff');
+      text('⚠️ 레벨 다운 구간: 획득 코인 절반 (+5 P)', W / 2, 302, 12.5, '#d9480f', 'center', null, 700);
       const rem = getRemainingDailyFails();
-      text(`오늘 남은 도전 기회: ${rem} / 3회`, W / 2, 320, 18, rem > 0 ? '#6a3cb6' : '#c2306a', 'center', '#fff');
+      text(`오늘 남은 도전 기회: ${rem} / 3회`, W / 2, 330, 17, rem > 0 ? '#6a3cb6' : '#c2306a', 'center', '#fff');
       if (rem > 0) {
         button(60, 370, 240, 60, `Lv ${level} 다시 게임하기 ▶`, () => startLevel(level));
         button(60, 445, 240, 50, '🏠 홈으로', returnToHub, { color: '#b48cf0', stroke: '#6a3cb6', size: 19 });

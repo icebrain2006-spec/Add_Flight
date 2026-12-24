@@ -30,6 +30,14 @@
     ['pet_puppy',    'sprites/pet_puppy.png'],
     ['pet_panda',    'sprites/pet_panda.png'],
     ['pet_sheep',    'sprites/pet_sheep.png'],
+    ['pet_deer',     'sprites/pet_deer.png'],
+    ['pet_koala',    'sprites/pet_koala.png'],
+    ['pet_otter',    'sprites/pet_otter.png'],
+    ['pet_penguin',  'sprites/pet_penguin.png'],
+    ['pet_unicorn',  'sprites/pet_unicorn.png'],
+    ['pet_pegasus',  'sprites/pet_pegasus.png'],
+    ['pet_evo_wings','sprites/pet_evo_wings.png'],
+    ['pet_evo_halo', 'sprites/pet_evo_halo.png'],
     ['catch_berry',  'sprites/catch_berry.png'],
     ['catch_peach',  'sprites/catch_peach.png'],
     ['catch_candy',  'sprites/catch_candy.png'],
@@ -97,16 +105,23 @@
     return (r && r.ready) ? r.img : null;
   }
 
-  // 부화 가능한 귀여운 동물 8종
+  // 부화 가능한 귀여운 동물 12종 + 유일 신비의 동물 2종 = 총 14종!
   const ANIMAL_SPECIES = [
-    { id: 'bunny', name: '아기 토끼',   emoji: '🐰', color: '#ff9ec4', desc: '깡총깡총 분홍 귀 토끼' },
-    { id: 'chick', name: '노랑 병아리', emoji: '🐥', color: '#ffd43b', desc: '삐약삐약 파닥이는 병아리' },
-    { id: 'cat',   name: '치즈 고양이', emoji: '🐱', color: '#ffa94d', desc: '야옹~ 애교쟁이 고양이' },
-    { id: 'bear',  name: '꿀벌 아기곰', emoji: '🐻', color: '#c89d7c', desc: '포근포근 달콤한 아기곰' },
-    { id: 'fox',   name: '별빛 여우',   emoji: '🦊', color: '#ff8787', desc: '반짝반짝 큰 귀 사막여우' },
-    { id: 'puppy', name: '복슬 강아지', emoji: '🐶', color: '#e6b88a', desc: '멍멍! 꼬리 흔드는 강아지' },
-    { id: 'panda', name: '동글 팬더',   emoji: '🐼', color: '#868e96', desc: '대나무 좋아하는 아기 팬더' },
-    { id: 'sheep', name: '구름 아기양', emoji: '🐑', color: '#a5d8ff', desc: '몽글몽글 솜사탕 아기양' }
+    { id: 'bunny',   name: '아기 토끼',    emoji: '🐰', color: '#ff9ec4', desc: '깡총깡총 분홍 귀 토끼' },
+    { id: 'chick',   name: '노랑 병아리',  emoji: '🐥', color: '#ffd43b', desc: '삐약삐약 파닥이는 병아리' },
+    { id: 'cat',     name: '치즈 고양이',  emoji: '🐱', color: '#ffa94d', desc: '야옹~ 애교쟁이 고양이' },
+    { id: 'bear',    name: '꿀벌 아기곰',  emoji: '🐻', color: '#c89d7c', desc: '포근포근 달콤한 아기곰' },
+    { id: 'fox',     name: '별빛 여우',    emoji: '🦊', color: '#ff8787', desc: '반짝반짝 큰 귀 사막여우' },
+    { id: 'puppy',   name: '복슬 강아지',  emoji: '🐶', color: '#e6b88a', desc: '멍멍! 꼬리 흔드는 강아지' },
+    { id: 'panda',   name: '동글 팬더',    emoji: '🐼', color: '#868e96', desc: '대나무 좋아하는 아기 팬더' },
+    { id: 'sheep',   name: '구름 아기양',  emoji: '🐑', color: '#a5d8ff', desc: '몽글몽글 솜사탕 아기양' },
+    { id: 'deer',    name: '꽃사슴 밤비',  emoji: '🦌', color: '#e8a87c', desc: '분홍 꽃잎을 단 초롱초롱 아기 꽃사슴' },
+    { id: 'koala',   name: '포근 코알라',  emoji: '🐨', color: '#adb5bd', desc: '보들보들 사랑스러운 아기 코알라' },
+    { id: 'otter',   name: '진주 수달',    emoji: '🦦', color: '#c99768', desc: '반짝이는 진주 조개를 안은 아기 수달' },
+    { id: 'penguin', name: '눈꽃 펭귄',    emoji: '🐧', color: '#74c0fc', desc: '뒤뚱뒤뚱 포근한 아기 펭귄' },
+    // 신비의 동물 (유일! 중복 부화 불가!)
+    { id: 'unicorn', name: '별빛 유니콘',  emoji: '🦄', color: '#e599f7', rarity: 'mythic', unique: true, desc: '무지개 갈기와 황금 뿔의 신비한 유니콘' },
+    { id: 'pegasus', name: '구름 페가수스', emoji: '🪽', color: '#74c0fc', rarity: 'mythic', unique: true, desc: '천사 날개로 날아오르는 신비한 페가수스' }
   ];
 
   // 포인트로 구매/장착 가능한 악세사리 6종
@@ -1121,6 +1136,54 @@
       glasses: { x: -1, y: -5,  w: 23 },
       flower:  { x: 10, y: -19, w: 14 },
       scarf:   { x: -1, y: 14,  w: 21 }
+    },
+    deer: {
+      crown:   { x: 0,  y: -24, w: 20 },
+      ribbon:  { x: 0,  y: -23, w: 22 },
+      hat:     { x: 0,  y: -27, w: 28 },
+      glasses: { x: 0,  y: -5,  w: 24 },
+      flower:  { x: -9, y: -20, w: 14 },
+      scarf:   { x: 0,  y: 12,  w: 21 }
+    },
+    koala: {
+      crown:   { x: 0,  y: -25, w: 22 },
+      ribbon:  { x: 0,  y: -24, w: 23 },
+      hat:     { x: 0,  y: -28, w: 29 },
+      glasses: { x: 0,  y: -7,  w: 26 },
+      flower:  { x: 11, y: -21, w: 14 },
+      scarf:   { x: 0,  y: 11,  w: 22 }
+    },
+    otter: {
+      crown:   { x: -1, y: -26, w: 21 },
+      ribbon:  { x: -1, y: -25, w: 22 },
+      hat:     { x: -1, y: -29, w: 28 },
+      glasses: { x: -1, y: -9,  w: 24 },
+      flower:  { x: 9,  y: -22, w: 14 },
+      scarf:   { x: -1, y: 9,   w: 22 }
+    },
+    penguin: {
+      crown:   { x: 0,  y: -25, w: 21 },
+      ribbon:  { x: 0,  y: -24, w: 22 },
+      hat:     { x: 0,  y: -28, w: 28 },
+      glasses: { x: 0,  y: -9,  w: 24 },
+      flower:  { x: 9,  y: -21, w: 14 },
+      scarf:   { x: 0,  y: 8,   w: 22 }
+    },
+    unicorn: {
+      crown:   { x: -2, y: -22, w: 18 },
+      ribbon:  { x: -2, y: -21, w: 20 },
+      hat:     { x: -2, y: -27, w: 26 },
+      glasses: { x: -3, y: -4,  w: 24 },
+      flower:  { x: 7,  y: -20, w: 14 },
+      scarf:   { x: -3, y: 12,  w: 21 }
+    },
+    pegasus: {
+      crown:   { x: 0,  y: -26, w: 20 },
+      ribbon:  { x: 0,  y: -25, w: 22 },
+      hat:     { x: 0,  y: -29, w: 27 },
+      glasses: { x: 0,  y: -6,  w: 24 },
+      flower:  { x: 9,  y: -22, w: 14 },
+      scarf:   { x: 0,  y: 12,  w: 21 }
     }
   };
 
@@ -1192,15 +1255,84 @@
     ctx.rotate(rot);
     ctx.scale(sc * sx, sc * sy);
 
-    // 나노 바나나 고퀄리티 3D 동물 스프라이트가 있으면 바로 사용! (악세사리도 자연스럽게 얹힘)
+    // 나노 바나나 고퀄리티 3D 동물 스프라이트가 있으면 바로 사용! (신비 오라 + Lv.20+ 스페셜 변신 지원!)
     const petSp = getSprite('pet_' + petId);
+    const spInfo = ANIMAL_SPECIES.find(s => s.id === petId);
+    const isMythic = !!(spInfo && spInfo.rarity === 'mythic');
+    const isEvolved = !!(actionOpts && (actionOpts.evolved || (actionOpts.lv >= 20)));
+
     if (petSp) {
+      // 1) 신비의 동물 / Lv.20+ 스페셜 변신 후광 오라 (본체 뒤)
+      if (isEvolved || isMythic) {
+        const pulse = 1 + Math.sin(t * 4.2) * 0.08;
+        const auraR = (isEvolved ? 38 : 31) * pulse;
+        const g = ctx.createRadialGradient(0, -2, 6, 0, -2, auraR);
+        if (isEvolved) {
+          g.addColorStop(0, 'rgba(255, 243, 191, 0.72)');
+          g.addColorStop(0.5, 'rgba(255, 182, 225, 0.36)');
+          g.addColorStop(0.8, 'rgba(151, 117, 250, 0.16)');
+          g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        } else {
+          g.addColorStop(0, 'rgba(229, 153, 247, 0.45)');
+          g.addColorStop(0.55, 'rgba(116, 192, 252, 0.24)');
+          g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        }
+        ctx.fillStyle = g;
+        circle(ctx, 0, -2, auraR);
+      }
+
+      // 2) Lv.20+ 스페셜 변신: 황금 로열 천사 날개 (등 뒤, 부드러운 날갯짓!)
+      if (isEvolved) {
+        const evoWings = getSprite('pet_evo_wings');
+        if (evoWings) {
+          const flap = 0.93 + Math.sin(t * 6.5) * 0.08;
+          const ww = 72;
+          const wh = ww * (evoWings.height / Math.max(1, evoWings.width));
+          ctx.save();
+          ctx.translate(0, -2);
+          ctx.scale(flap, 1);
+          ctx.drawImage(evoWings, -ww / 2, -wh / 2, ww, wh);
+          ctx.restore();
+        }
+      }
+
+      // 3) 동물 본체
       const drawH = 54;
       const drawW = drawH * (petSp.width / Math.max(1, petSp.height));
       ctx.drawImage(petSp, -drawW / 2, -drawH * 0.54, drawW, drawH);
+
+      // 4) 장착 악세사리
       if (accessory) {
         drawAccessory(ctx, accessory, petId);
       }
+
+      // 5) Lv.20+ 스페셜 변신: 머리 위 떠다니는 황금 별빛 헤일로 + 공전 반짝이 별!
+      if (isEvolved) {
+        const evoHalo = getSprite('pet_evo_halo');
+        if (evoHalo) {
+          const floatY = -33.5 + Math.sin(t * 4.0) * 1.8;
+          const hw = 32;
+          const hh = hw * (evoHalo.height / Math.max(1, evoHalo.width));
+          ctx.save();
+          ctx.translate(0, floatY);
+          ctx.shadowColor = 'rgba(255, 212, 59, 0.65)';
+          ctx.shadowBlur = 5;
+          ctx.drawImage(evoHalo, -hw / 2, -hh / 2, hw, hh);
+          ctx.restore();
+        }
+        const orbitCols = ['#ffe066', '#ff85c0', '#74c0fc'];
+        for (let i = 0; i < 3; i++) {
+          const ang = t * 2.4 + (i * Math.PI * 2) / 3;
+          const ox = Math.cos(ang) * 30;
+          const oy = -4 + Math.sin(ang) * 14;
+          sparkle(ctx, ox, oy, 4.8 + Math.sin(t * 6 + i) * 1.4, orbitCols[i], 0.92);
+        }
+      } else if (isMythic) {
+        // 신비의 동물 고유 반짝이 2개
+        sparkle(ctx, -23, -18 + Math.sin(t * 3.5) * 3, 4.2, '#ffe066', 0.85);
+        sparkle(ctx, 23, -10 + Math.cos(t * 3.8) * 3, 3.8, '#e599f7', 0.85);
+      }
+
       ctx.restore();
       return;
     }

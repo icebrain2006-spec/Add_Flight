@@ -10,9 +10,11 @@
     const rnd = (a, b) => a + Math.random() * (b - a);
 
     const SAVE = 'hanjaping_v1';
-    const save = { level: 1, max: 1, todayDate: common.getTodayStr(), todayFails: 0 };
+    const save = { level: 1, max: 1, halfReward: false, todayDate: common.getTodayStr(), todayFails: 0 };
     try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE) || '{}')); } catch (e) {}
     const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch (e) {} };
+    const isHalfReward = () => (level < (save.max || 1)) || !!save.halfReward;
+    const getRewardPoints = () => (isHalfReward() ? 5 : 10);
 
     function checkDailyReset() {
       const today = common.getTodayStr();
@@ -224,7 +226,7 @@
         const cy = CARD_Y + CARD_H / 2;
         spawnParticles(cx, cy, '#ffd700', 18);
         spawnParticles(cx, cy, '#ff4f9a', 14);
-        if (common.addPoints) common.addPoints(10, cx, cy - 30);
+        if (common.addPoints) common.addPoints(getRewardPoints(), cx, cy - 30);
 
         currentCorrect++;
         waitingNext = true;
@@ -248,8 +250,10 @@
           });
           save.todayFails = (save.todayFails || 0) + 1;
           failPrevLevel = level;
+          save.max = Math.max(save.max || 1, failPrevLevel);
           level = Math.max(1, level - 1);
           save.level = level;
+          save.halfReward = true;
           persist();
           reviewTimer = REVIEW_DURATION;
           state = 'reviewWrong';
@@ -373,8 +377,9 @@
           quizFinishTimer -= dt;
           if (quizFinishTimer <= 0) {
             sfx('win');
-            if (level >= save.max) save.max = level + 1;
+            if (level >= (save.max || 1)) save.max = level + 1;
             save.level = level + 1;
+            if (save.level >= save.max) save.halfReward = false;
             level = save.level;
             persist();
             nextAssignedMode = common.onModeCleared ? common.onModeCleared('hanja') : 'math';
@@ -608,10 +613,11 @@
 
         panel(160, 290);
         text('💔 하트 소진!', W / 2, 215, 30, '#ff3366', 'center', '#fff', 800);
-        text(`레벨 다운: Lv.${failPrevLevel} ➔ Lv.${level}`, W / 2, 258, 17, '#d6336c', 'center', null, 800);
+        text(`레벨 다운: Lv.${failPrevLevel} ➔ Lv.${level}`, W / 2, 254, 17, '#d6336c', 'center', null, 800);
+        text('⚠️ 레벨 다운 구간: 획득 코인 절반 (+5 P)', W / 2, 276, 12, '#d9480f', 'center', null, 700);
 
         const rem = getRemainingDailyFails();
-        text(`오늘 남은 기회: ${rem}/3회`, W / 2, 294, 14, '#099268', 'center', null, 700);
+        text(`오늘 남은 기회: ${rem}/3회`, W / 2, 300, 14, '#099268', 'center', null, 700);
 
         button(52, 336, 256, 58, `Lv.${level} 다시 게임하기 ▶`, () => {
           startLevel(level);

@@ -10,9 +10,11 @@
     const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
     const SAVE = 'englishping_v1';
-    const save = { level: 1, max: 1, todayDate: common.getTodayStr(), todayFails: 0 };
+    const save = { level: 1, max: 1, halfReward: false, todayDate: common.getTodayStr(), todayFails: 0 };
     try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE) || '{}')); } catch (e) {}
     const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch (e) {} };
+    const isHalfReward = () => (level < (save.max || 1)) || !!save.halfReward;
+    const getRewardPoints = () => (isHalfReward() ? 5 : 10);
 
     function checkDailyReset() {
       const today = common.getTodayStr();
@@ -162,8 +164,10 @@
     function triggerLevelDown() {
       shakeTime = 0; // 흔들림 영구 리셋!
       failPrevLevel = level;
+      save.max = Math.max(save.max || 1, failPrevLevel);
       level = Math.max(1, level - 1);
       save.level = level;
+      save.halfReward = true;
       persist();
       sfx('over');
       if (getRemainingDailyFails() <= 0) {
@@ -307,17 +311,18 @@
             sfx('correct');
             spawnParticles(item.x, item.y, '#ff4f9a', 20);
             spawnParticles(item.x, item.y, '#ffd34d', 12);
-            if (common.addPoints) common.addPoints(10, item.x, item.y - 24);
+            if (common.addPoints) common.addPoints(getRewardPoints(), item.x, item.y - 24);
             currentCorrect++;
             wordsOnRoad = []; // 남은 단어 클리어
 
             if (currentCorrect >= requiredCorrect) {
               // 레벨 클리어! 다음 랜덤 게임 배정
               sfx('win');
-              if (level >= save.max) {
+              if (level >= (save.max || 1)) {
                 save.max = level + 1;
               }
               save.level = level + 1;
+              if (save.level >= save.max) save.halfReward = false;
               level = save.level;
               persist();
               nextAssignedMode = common.onModeCleared ? common.onModeCleared('racing') : 'hanja';
@@ -584,10 +589,11 @@
 
         panel(160, 290);
         text('💔 하트 소진!', W / 2, 215, 30, '#ff3366', 'center', '#fff', 800);
-        text(`2번 틀려서 레벨 다운: Lv.${failPrevLevel} ➔ Lv.${level}`, W / 2, 258, 15, '#666', 'center', null, 700);
+        text(`2번 틀려서 레벨 다운: Lv.${failPrevLevel} ➔ Lv.${level}`, W / 2, 254, 15, '#666', 'center', null, 700);
+        text('⚠️ 레벨 다운 구간: 획득 코인 절반 (+5 P)', W / 2, 276, 12, '#d9480f', 'center', null, 700);
 
         const rem = getRemainingDailyFails();
-        text(`오늘 남은 기회: ${rem}/3회`, W / 2, 292, 14, '#ff5fa8', 'center', null, 700);
+        text(`오늘 남은 기회: ${rem}/3회`, W / 2, 300, 14, '#ff5fa8', 'center', null, 700);
 
         button(55, 336, 250, 58, `Lv.${level} 다시 레이싱 ▶`, () => {
           startLevel(level);
