@@ -99,11 +99,11 @@ self.addEventListener('activate', (e) => {
 // Network-First (HTTP 캐시 재검증 포함): 온라인이면 항상 최신 업데이트를 받아오고 캐시 갱신, 오프라인이면 캐시 사용
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
-  const req = e.request.url.startsWith(self.location.origin)
-    ? new Request(e.request, { cache: 'no-cache' })
-    : e.request;
+  const fetcher = e.request.url.startsWith(self.location.origin)
+    ? fetch(e.request.url, { cache: 'no-cache' })
+    : fetch(e.request);
   e.respondWith(
-    fetch(req)
+    fetcher
       .then((res) => {
         if (res && res.status === 200) {
           const clone = res.clone();
