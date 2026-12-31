@@ -616,77 +616,28 @@
       ctx.restore();
     }
 
-    // 이서의 3D 레이싱카 그리기 (정면 직진 뒷모습 - 대각선 기울기 없는 완전 대칭형!)
+    // 이서의 3D 레이싱카 그리기 (나노 바나나 정면 직진 뒷모습 스프라이트 사용)
     function drawPlayerCar(x, y, t, lean, blink) {
       if (blink) return;
-      const vibY = state === 'race' ? Math.sin(t * 28) * 1.1 : 0;
       ctx.save();
-      ctx.translate(x, y + vibY);
-      ctx.rotate(lean);
+      ctx.translate(x, y);
 
-      // 3D 바닥 그림자
-      ctx.fillStyle = 'rgba(20, 10, 40, 0.34)';
-      ellipse(0, 24, 38, 12);
-
-      // 배기구 연기 스폰 (양쪽 트윈 머플러 위치)
       if (state === 'race' && Math.random() < 0.45) {
-        spawnSmokePuff(x - 16, y + 26, 0.9 + Math.abs(lean) * 1.3);
-        spawnSmokePuff(x + 16, y + 26, 0.9 + Math.abs(lean) * 1.3);
+        spawnSmokePuff(x - 14, y + 28, 0.9 + Math.abs(lean) * 1.3);
+        spawnSmokePuff(x + 14, y + 28, 0.9 + Math.abs(lean) * 1.3);
       }
 
-      // 뒷바퀴 2개 (좌/우 대칭)
-      ctx.fillStyle = '#1e1b29';
-      rrect(-35, 2, 11, 20, 4);
-      rrect(24, 2, 11, 20, 4);
-
-      // 차체 하단 디퓨저 & 트윈 배기구
-      ctx.fillStyle = '#c2255c';
-      rrect(-30, 6, 60, 16, 7);
-      ctx.fillStyle = '#adb5bd';
-      circle(-16, 17, 4.5);
-      circle(16, 17, 4.5);
-      ctx.fillStyle = '#2b2440';
-      circle(-16, 17, 2.6);
-      circle(16, 17, 2.6);
-
-      // 메인 핑크 3D 범퍼/트렁크
-      const bodyGrad = ctx.createLinearGradient(0, -14, 0, 18);
-      bodyGrad.addColorStop(0, '#ff9ec4');
-      bodyGrad.addColorStop(1, '#ff5c97');
-      ctx.fillStyle = bodyGrad;
-      ctx.beginPath();
-      ctx.moveTo(-25, -14);
-      ctx.lineTo(25, -14);
-      ctx.lineTo(32, 10);
-      ctx.lineTo(-32, 10);
-      ctx.closePath();
-      ctx.fill();
-
-      // 빛나는 빨간 테일램프 (좌/우 대칭)
-      ctx.fillStyle = '#ff3355';
-      rrect(-27, -2, 11, 7, 3);
-      rrect(16, -2, 11, 7, 3);
-      ctx.fillStyle = '#fff3bf';
-      rrect(-25, 0, 5, 3, 1.5);
-      rrect(20, 0, 5, 3, 1.5);
-
-      // 중앙 번호판 (하트 별 장식)
-      ctx.fillStyle = '#ffffff';
-      rrect(-10, 0, 20, 9, 3);
-      ctx.fillStyle = '#ffd43b';
-      star(0, 4.5, 4, 2, 5);
-
-      // 운전석에 탄 이서 (앞을 보고 달리는 정면/뒷모습 상체)
-      if (common.art && common.art.drawYiseo) {
-        common.art.drawYiseo(ctx, 0, -24, 0.72, t, false);
+      if (common.art && common.art.drawYiseoCar && common.art.drawYiseoCar(ctx, 0, 0, 1.0, t, lean)) {
+        ctx.restore();
+        return;
       }
 
-      // 리어 스포일러 날개 (이서 뒤로 살짝 감싸는 파스텔 핑크 윙)
-      ctx.fillStyle = '#ff85c0';
-      rrect(-28, -17, 56, 6, 3);
-      ctx.fillStyle = '#ffffff';
-      rrect(-22, -16, 44, 2, 1);
-
+      // 로딩 전 폴백
+      ctx.fillStyle = 'rgba(20, 10, 40, 0.32)';
+      ellipse(0, 22, 34, 11);
+      ctx.rotate(lean);
+      ctx.fillStyle = '#ff6da6';
+      rrect(-26, -12, 52, 28, 12);
       ctx.restore();
     }
 
