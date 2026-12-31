@@ -101,6 +101,7 @@
   let eggBanner = null;      // { timer }
   let snackModal = null;     // { count, t }
   let syncModalOpen = false;
+  let syncModalTab = 'sync'; // 'sync' | 'test'
   let cloudPinOpen = false;
   let cloudPinInput = '';
   let cloudPinError = false;
@@ -677,9 +678,10 @@
       cloudPinOpen = true;
       cloudPinInput = '';
       cloudPinError = false;
+      syncModalTab = 'sync';
     }, '#74c0fc', '#ffffff');
 
-    text('v4.9.1', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
+    text('v4.9.2', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
   }
 
   // 플로팅 포인트, 새 알 배너, 1000P 간식 당첨 팝업 오버레이
@@ -817,16 +819,46 @@
       ctx.restore();
     }
 
-    // ☁️ 데이터 저장 & 공유 팝업
+    // ☁️ 데이터 저장 & 공유 / 게임 테스트 팝업
     if (syncModalOpen && Sync) {
       ctx.save();
       ctx.fillStyle = 'rgba(20, 15, 40, 0.62)';
       ctx.fillRect(0, 0, W, H);
-      panel(78, 480, 326);
+      panel(68, 498, 326);
 
-      text('☁️ 데이터 저장 · 공유', W / 2, 110, 21, '#5f3dc4', 'center', null, 800);
+      // 상단 탭 전환: [☁️ 저장 · 공유] / [🎮 게임 테스트]
+      button(32, 82, 144, 38, '☁️ 저장 · 공유', () => { syncModalTab = 'sync'; }, syncModalTab === 'sync' ? '#5f3dc4' : '#dee2e6', syncModalTab === 'sync' ? '#ffffff' : '#495057');
+      button(184, 82, 144, 38, '🎮 게임 테스트', () => { syncModalTab = 'test'; }, syncModalTab === 'test' ? '#ff6fa8' : '#dee2e6', syncModalTab === 'test' ? '#ffffff' : '#495057');
+
       const sum = Sync.summarizeState(Sync.exportState());
       text(`⭐${sum.points}P · 🥚${sum.eggs}개 · 🐾${sum.animals}마리 · Lv.${sum.mathLv}/${sum.racingLv}/${sum.hanjaLv}`, W / 2, 136, 11.5, '#d63384', 'center', null, 700);
+
+      if (syncModalTab === 'test') {
+        text('1단계 액션 게임 (임의 실행)', W / 2, 166, 13, '#5f3dc4', 'center', null, 800);
+        button(32, 182, 144, 46, '🚀 별 마법 슈팅', () => { syncModalOpen = false; setMode('math', true); }, '#ff6fa8', '#ffffff');
+        button(184, 182, 144, 46, '🏎️ 3D 자동차', () => { syncModalOpen = false; setMode('racing', true); }, '#845ef7', '#ffffff');
+        button(32, 236, 144, 46, '🍓 과일 받기', () => { syncModalOpen = false; setMode('hanja', true); }, '#20c997', '#ffffff');
+        button(184, 236, 144, 46, '🏃‍♀️ 이서 점프', () => { syncModalOpen = false; setMode('jump', true); }, '#ff85c0', '#ffffff');
+
+        text('2단계 학습 퀴즈 (임의 실행)', W / 2, 306, 13, '#d9480f', 'center', null, 800);
+        button(32, 322, 94, 46, '🔢 수학', () => {
+          syncModalOpen = false;
+          hubSave.assignedStudy = 'math';
+          common.launchAssignedStudy();
+        }, '#4dabf7', '#ffffff');
+        button(133, 322, 94, 46, '🔤 영단어', () => {
+          syncModalOpen = false;
+          hubSave.assignedStudy = 'racing';
+          common.launchAssignedStudy();
+        }, '#9775fa', '#ffffff');
+        button(234, 322, 94, 46, '📜 한자', () => {
+          syncModalOpen = false;
+          hubSave.assignedStudy = 'hanja';
+          common.launchAssignedStudy();
+        }, '#38d9a9', '#ffffff');
+
+        button(32, 386, 296, 46, '🏡 이서의 마법 농장 바로가기', () => { syncModalOpen = false; setMode('farm', true); }, '#40c057', '#ffffff');
+      } else {
 
       // 1) 원클릭 공유 링크 복사 (카톡으로 다른 폰에 보내기 최고!)
       button(34, 158, 292, 54, '🔗 공유 링크 복사 (카톡 전송)', () => {
@@ -896,8 +928,9 @@
           showSyncNotice('클라우드 연결을 해제했어요');
         }, '#adb5bd', '#ffffff');
       }
+      } // end syncModalTab === 'sync'
 
-      button(90, 496, 180, 46, '닫기', () => { syncModalOpen = false; }, '#adb5bd', '#ffffff');
+      button(90, 502, 180, 44, '닫기', () => { syncModalOpen = false; }, '#adb5bd', '#ffffff');
       ctx.restore();
     }
 
