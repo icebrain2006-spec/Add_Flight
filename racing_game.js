@@ -1,13 +1,14 @@
-// 영어 레이싱 (단어 레이싱 & 영단어 공부 대모험 모듈)
+// 자동차 레이싱 (1단계: 3D 자동차 피하기 게임 + 2단계: 영단어 3카드 퀴즈 분리 모듈)
 (function (root) {
   'use strict';
 
   function createRacingGame(common) {
     const { W, H, ctx, sfx, circle, ellipse, heart, star, rrect, text, panel, button, returnToHub } = common;
-    const { makeRacingProblem, racingLevelTarget, WORD_BANK } = window.EnglishWords;
+    const { makeRacingProblem, racingLevelTarget } = window.EnglishWords;
 
     const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
     const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+    const rnd = (a, b) => a + Math.random() * (b - a);
 
     const SAVE = 'englishping_v1';
     const save = { level: 1, max: 1, halfReward: false, todayDate: common.getTodayStr(), todayFails: 0 };
@@ -31,60 +32,87 @@
       return Math.max(0, 3 - (save.todayFails || 0));
     }
 
-    // 3차선 차선 X 좌표 (도로 폭 300, 30 ~ 330)
-    const LANES = [80, 180, 280];
+    // 3D 원근 투영 상수
+    const HORIZON_Y = 165;
+    const ROAD_LEN_Y = H - HORIZON_Y;
+    const CAM_K = 0.78;
+    const PLAYER_Z = 0.22;
 
-    // 게임 상태 변수
-    let state = 'title'; // 'title', 'play', 'reviewWrong', 'pause', 'levelDown', 'levelClear', 'over'
+    function projectZ(z) {
+      const t = 1 / (1 + Math.max(0, z) * CAM_K);
+      const y = HORIZON_Y + ROAD_LEN_Y * t;
+      const roadHalfW = 18 + 150 * t;
+      return { t, y, roadHalfW };
+    }
+
+    function laneToWorldX(laneOffset, roadHalfW) {
+      return W / 2 + laneOffset * (roadHalfW * 0.62);
+    }
+
+    // 게임 상태: 'title', 'race', 'raceClear', 'raceOver', 'play'(영단어 퀴즈), 'reviewWrong', 'pause', 'levelDown', 'levelClear', 'over'
+    let state = 'title';
     let level = save.level || 1;
     let failPrevLevel = level;
     let nextAssignedMode = null;
-    let lives = 2; // 한 레벨 당 2번 기회 (2번 틀리면 하트 1개 차감 & 레벨 다운)
-    let score = 0;
+    let lives = 3; // 1단계 3D 피하기: 하트 3개, 2단계 영단어 퀴즈: 기회 2개
     let time = 0;
     let shakeTime = 0;
     let modalMsg = '';
 
-    // 레이싱 주행 변수
-    let currentLane = 1; // 0, 1, 2
-    let cartX = LANES[1];
-    let targetX = LANES[1];
-    let cartY = H - 95;
-    let roadOffsetY = 0;
-    let roadSpeed = 100; // 어린이 눈높이에 맞춘 편안한 속도
-
-    // 현재 문제 및 목표
-    let question = null; // { prompt, answer, distractor1, distractor2, type }
-    let requiredCorrect = 3; // 레벨 클리어에 필요한 정답 개수
-    let currentCorrect = 0;
-    let wordsOnRoad = []; // [{ lane, y, text, isCorrect, speed, color }]
+    // 1단계 3D 자동차 피하기 상태 변수
+    let currentLane = 1; // 0(좌), 1(중), 2(우)
+    let cartLanePos = 0; // -1 ~ +1 부드러운 보간
+    let targetLanePos = 0;
+    let cartInv = 0;
+    let roadZOffset = 0;
+    let roadSpeed = 4.6; // z-units / sec
+    let raceProgress = 0;
+    let raceDuration = 18;
+    let raceClearTimer = 0;
+    let obstacles = []; // [{ lane, laneOffset, z, speed, type, color, darkColor, roofColor }]
     let spawnTimer = 0;
-    const SPAWN_INTERVAL = 2.4; // 여유 있는 단어 생성 간격
+    let dodgedCount = 0;
+    let dragStartX = null;
+    let dragStartPos = null;
+    let dragMoved = false;
 
-    // 오답 복습 일시정지 상태 변수
+    // 2단계 영단어 3카드 퀴즈 상태 변수
+    let question = null;
+    let requiredCorrect = 5;
+    let currentCorrect = 0;
+    const CARD_W = 98;
+    const CARD_H = 148;
+    const CARD_Y = 232;
+    const CARD_XS = [16, 131, 246];
+    let cardStates = [{}, {}, {}];
+    let waitingNext = false;
+    let nextTimer = 0;
+    let quizFinishTimer = 0;
+
+    // 오답 복습 일시정지
     let reviewTimer = 0;
-    const REVIEW_DURATION = 2.0; // 2초간 정답 확인
-    let wrongReviewInfo = null; // { prompt, answer, selected }
+    const REVIEW_DURATION = 2.0;
+    let wrongReviewInfo = null;
 
-    // 파티클
+    // 파티클 & 스피드라인
     let particles = [];
-    function spawnParticles(x, y, color, count = 10) {
+    function spawnParticles(x, y, color, count = 12) {
       for (let i = 0; i < count; i++) {
         const ang = Math.random() * Math.PI * 2;
-        const spd = 40 + Math.random() * 120;
+        const spd = 40 + Math.random() * 130;
         particles.push({
           x, y,
           vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd,
+          vy: Math.sin(ang) * spd - 20,
           color,
-          size: 4 + Math.random() * 5,
-          life: 0.6 + Math.random() * 0.4,
-          maxLife: 1.0
+          size: 3.5 + Math.random() * 4.5,
+          life: 0.5 + Math.random() * 0.45,
+          maxLife: 0.95
         });
       }
     }
 
-    // 새로운 문제 출제
+    // 2단계 영단어 문제 생성
     function setupQuestion() {
       const prob = makeRacingProblem(level);
       question = {
@@ -93,27 +121,15 @@
         mode: prob.mode,
         items: prob.items
       };
-      wordsOnRoad = [];
-      spawnTimer = 0.5; // 문제 제시 후 0.5초 뒤 단어 등장
+      cardStates = [
+        { shake: 0, clicked: false, revealed: false, isWrong: false },
+        { shake: 0, clicked: false, revealed: false, isWrong: false },
+        { shake: 0, clicked: false, revealed: false, isWrong: false }
+      ];
+      waitingNext = false;
     }
 
-    function spawnWordRow() {
-      if (!question || !question.items) return;
-      const palette = ['#ff4f9a', '#4a8fe7', '#32b47b'];
-      for (let i = 0; i < 3; i++) {
-        const item = question.items[i];
-        wordsOnRoad.push({
-          lane: item.lane,
-          x: LANES[item.lane],
-          y: -40,
-          text: item.text,
-          isCorrect: item.isCorrect,
-          color: palette[i % palette.length]
-        });
-      }
-    }
-
-    // 레벨 시작
+    // 1단계 3D 자동차 피하기 시작
     function startLevel(lvl) {
       checkDailyReset();
       if (getRemainingDailyFails() <= 0) {
@@ -123,46 +139,137 @@
       level = Math.max(1, lvl || save.level || 1);
       save.level = level;
       persist();
-      lives = 2; // 기회 2회
-      currentCorrect = 0;
-      requiredCorrect = racingLevelTarget(level);
-      // 속도 완화: 100 ~ 140 (기존 220+ 에서 대폭 완화)
-      roadSpeed = 100 + Math.min(level, 30) * 1.5;
+
+      lives = 3;
       currentLane = 1;
-      cartX = LANES[1];
-      targetX = LANES[1];
+      cartLanePos = 0;
+      targetLanePos = 0;
+      cartInv = 0;
+      roadZOffset = 0;
+      roadSpeed = 4.4 + Math.min(level, 25) * 0.1;
+      raceProgress = 0;
+      raceDuration = 16 + Math.min(level, 10) * 0.5;
+      raceClearTimer = 0;
+      obstacles = [];
+      spawnTimer = 0.6;
+      dodgedCount = 0;
       shakeTime = 0;
       particles = [];
+      quizFinishTimer = 0;
+      state = 'race';
+      sfx('start');
+    }
+
+    // 2단계 영단어 퀴즈 진입
+    function startQuizPhase() {
+      lives = 2; // 퀴즈 기회 2회
+      currentCorrect = 0;
+      requiredCorrect = racingLevelTarget(level);
+      quizFinishTimer = 0;
+      shakeTime = 0;
       state = 'play';
       setupQuestion();
       sfx('start');
     }
 
-    // 오답 발생 처리 (일시정지 후 정답 표기)
-    function triggerWrongReview(selectedWord) {
-      sfx('hit');
-      shakeTime = 0.25; // 짧은 흔들림
-      lives--;
+    // 1단계 장애물 스폰 (항상 최소 1개 차선은 안전하게 비워둠!)
+    function spawnObstacleWave() {
+      const twoCarsChance = Math.min(0.62, 0.25 + level * 0.02);
+      const count = Math.random() < twoCarsChance ? 2 : 1;
+      const lanes = [0, 1, 2];
+      // 셔플
+      for (let i = lanes.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [lanes[i], lanes[j]] = [lanes[j], lanes[i]];
+      }
 
-      wrongReviewInfo = {
-        prompt: question.prompt,
-        answer: question.answer,
-        selected: selectedWord || '(놓침)'
-      };
+      const carPalettes = [
+        { type: 'sedan', color: '#ff5c8a', dark: '#c92a5a', roof: '#ff9ec4' },
+        { type: 'suv',   color: '#4dabf7', dark: '#1c7ed6', roof: '#a5d8ff' },
+        { type: 'truck', color: '#ffd43b', dark: '#f08c00', roof: '#fff3bf' },
+        { type: 'sedan', color: '#9775fa', dark: '#6741d9', roof: '#d0bfff' },
+        { type: 'suv',   color: '#38d9a9', dark: '#0ca678', roof: '#96f2d7' },
+        { type: 'cone',  color: '#ff922b', dark: '#d9480f', roof: '#ffffff' }
+      ];
 
-      reviewTimer = REVIEW_DURATION;
-      state = 'reviewWrong';
-
-      if (lives <= 0) {
-        // 2번 모두 틀려 하트 소진 ➔ 레벨 다운 준비
-        save.todayFails = (save.todayFails || 0) + 1;
-        persist();
+      for (let i = 0; i < count; i++) {
+        const ln = lanes[i];
+        const pal = carPalettes[rand(0, carPalettes.length - 1)];
+        const isCone = pal.type === 'cone';
+        obstacles.push({
+          lane: ln,
+          laneOffset: ln - 1,
+          z: 9.5 + (i * 0.35),
+          speed: isCone ? 0 : rnd(0.4, 1.4 + Math.min(level, 20) * 0.05),
+          type: pal.type,
+          color: pal.color,
+          darkColor: pal.dark,
+          roofColor: pal.roof,
+          passed: false
+        });
       }
     }
 
-    // 레벨 다운 전이
+    // 2단계 카드 선택 처리
+    function selectCard(index) {
+      if (waitingNext || state !== 'play' || !question) return;
+      const item = question.items[index];
+      const cState = cardStates[index];
+      if (!item || !cState || cState.clicked) return;
+
+      cState.clicked = true;
+
+      if (item.isCorrect) {
+        sfx('correct');
+        cState.revealed = true;
+        const cx = CARD_XS[index] + CARD_W / 2;
+        const cy = CARD_Y + CARD_H / 2;
+        spawnParticles(cx, cy, '#ffd700', 18);
+        spawnParticles(cx, cy, '#ff4f9a', 14);
+        if (common.addPoints) common.addPoints(getRewardPoints(), cx, cy - 30);
+
+        currentCorrect++;
+        waitingNext = true;
+
+        if (currentCorrect >= requiredCorrect) {
+          quizFinishTimer = 0.65;
+        } else {
+          nextTimer = 0.75;
+        }
+      } else {
+        sfx('hit');
+        cState.isWrong = true;
+        cState.shake = 0.35;
+        lives--;
+
+        if (lives <= 0) {
+          triggerWrongReview(item.text);
+        }
+      }
+    }
+
+    // 오답 복습 처리 (2회 모두 오답 시 정답 공개 후 레벨 다운)
+    function triggerWrongReview(selectedWord) {
+      sfx('hit');
+      shakeTime = 0.25;
+      wrongReviewInfo = {
+        prompt: question ? question.prompt : '',
+        answer: question ? question.answer : '',
+        selected: selectedWord || '(오답)'
+      };
+      if (question && question.items) {
+        cardStates.forEach((cs, i) => {
+          if (question.items[i] && question.items[i].isCorrect) cs.revealed = true;
+        });
+      }
+      save.todayFails = (save.todayFails || 0) + 1;
+      persist();
+      reviewTimer = REVIEW_DURATION;
+      state = 'reviewWrong';
+    }
+
     function triggerLevelDown() {
-      shakeTime = 0; // 흔들림 영구 리셋!
+      shakeTime = 0;
       failPrevLevel = level;
       save.max = Math.max(save.max || 1, failPrevLevel);
       level = Math.max(1, level - 1);
@@ -170,217 +277,459 @@
       save.halfReward = true;
       persist();
       sfx('over');
-      if (getRemainingDailyFails() <= 0) {
-        state = 'over';
-      } else {
-        state = 'levelDown';
+      state = getRemainingDailyFails() <= 0 ? 'over' : 'levelDown';
+    }
+
+    // ---------- 3D 렌더링 헬퍼 ----------
+
+    // 3D 원근 도로 및 하늘·언덕·가로수 렌더링
+    function draw3DRoad() {
+      // 1. 하늘 그라데이션
+      const sky = ctx.createLinearGradient(0, 0, 0, HORIZON_Y);
+      sky.addColorStop(0, '#4dabf7');
+      sky.addColorStop(0.55, '#a5d8ff');
+      sky.addColorStop(1, '#ffe8cc');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, HORIZON_Y + 4);
+
+      // 태양 글로우
+      const sunGrad = ctx.createRadialGradient(W / 2, HORIZON_Y - 22, 6, W / 2, HORIZON_Y - 22, 95);
+      sunGrad.addColorStop(0, 'rgba(255, 243, 191, 0.95)');
+      sunGrad.addColorStop(0.35, 'rgba(255, 216, 168, 0.45)');
+      sunGrad.addColorStop(1, 'rgba(255, 216, 168, 0)');
+      ctx.fillStyle = sunGrad;
+      circle(W / 2, HORIZON_Y - 22, 95);
+
+      // 구름 (느리게 흐름)
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      const cloudShift = (time * 12) % (W + 120);
+      for (let i = 0; i < 3; i++) {
+        const cx = ((i * 155 + cloudShift) % (W + 100)) - 50;
+        const cy = 62 + (i % 2) * 28;
+        ellipse(cx, cy, 30, 12);
+        ellipse(cx - 16, cy + 4, 18, 9);
+        ellipse(cx + 18, cy + 4, 20, 9);
+      }
+
+      // 먼 산/언덕 실루엣 (패럴랙스)
+      const hillShift = -cartLanePos * 14;
+      ctx.fillStyle = '#96f2d7';
+      ctx.beginPath();
+      ctx.moveTo(0, HORIZON_Y);
+      for (let x = 0; x <= W; x += 20) {
+        const hy = HORIZON_Y - 14 - Math.sin((x - hillShift) * 0.022) * 10 - Math.cos((x - hillShift) * 0.045) * 5;
+        ctx.lineTo(x, hy);
+      }
+      ctx.lineTo(W, HORIZON_Y + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // 2. 원근 잔디 & 세그먼트 스트라이프
+      const STEPS = 26;
+      const zMax = 10.5;
+      const segStep = zMax / STEPS;
+      const zPhase = roadZOffset % (segStep * 2);
+
+      for (let i = STEPS - 1; i >= 0; i--) {
+        const zFar = Math.min(zMax + 1, (i + 1) * segStep + segStep - zPhase);
+        const zNear = Math.max(0, i * segStep + segStep - zPhase);
+        if (zFar <= zNear) continue;
+
+        const pFar = projectZ(zFar);
+        const pNear = projectZ(zNear);
+        const stripeAlt = i % 2 === 0;
+
+        // 잔디 바닥
+        ctx.fillStyle = stripeAlt ? '#8ce99a' : '#69db7c';
+        ctx.fillRect(0, pFar.y, W, pNear.y - pFar.y + 1);
+
+        // 도로 아스팔트 사다리꼴
+        ctx.fillStyle = stripeAlt ? '#4b4458' : '#574f66';
+        ctx.beginPath();
+        ctx.moveTo(W / 2 - pFar.roadHalfW, pFar.y);
+        ctx.lineTo(W / 2 + pFar.roadHalfW, pFar.y);
+        ctx.lineTo(W / 2 + pNear.roadHalfW, pNear.y + 1);
+        ctx.lineTo(W / 2 - pNear.roadHalfW, pNear.y + 1);
+        ctx.closePath();
+        ctx.fill();
+
+        // 3D 경계석 (핑크 & 화이트 체크)
+        const curbFar = Math.max(2, pFar.roadHalfW * 0.085);
+        const curbNear = Math.max(2, pNear.roadHalfW * 0.085);
+        ctx.fillStyle = stripeAlt ? '#ff6fa8' : '#ffffff';
+
+        // 왼쪽 경계석
+        ctx.beginPath();
+        ctx.moveTo(W / 2 - pFar.roadHalfW - curbFar, pFar.y);
+        ctx.lineTo(W / 2 - pFar.roadHalfW, pFar.y);
+        ctx.lineTo(W / 2 - pNear.roadHalfW, pNear.y + 1);
+        ctx.lineTo(W / 2 - pNear.roadHalfW - curbNear, pNear.y + 1);
+        ctx.closePath();
+        ctx.fill();
+
+        // 오른쪽 경계석
+        ctx.beginPath();
+        ctx.moveTo(W / 2 + pFar.roadHalfW, pFar.y);
+        ctx.lineTo(W / 2 + pFar.roadHalfW + curbFar, pFar.y);
+        ctx.lineTo(W / 2 + pNear.roadHalfW + curbNear, pNear.y + 1);
+        ctx.lineTo(W / 2 + pNear.roadHalfW, pNear.y + 1);
+        ctx.closePath();
+        ctx.fill();
+
+        // 차선 점선 (3차선 구분선 2개)
+        if (stripeAlt) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          const laneDivFactor = 0.31;
+          for (const side of [-1, 1]) {
+            const xF = W / 2 + side * pFar.roadHalfW * laneDivFactor;
+            const xN = W / 2 + side * pNear.roadHalfW * laneDivFactor;
+            const wF = Math.max(1, pFar.t * 3.5);
+            const wN = Math.max(1.5, pNear.t * 3.5);
+            ctx.beginPath();
+            ctx.moveTo(xF - wF, pFar.y);
+            ctx.lineTo(xF + wF, pFar.y);
+            ctx.lineTo(xN + wN, pNear.y + 1);
+            ctx.lineTo(xN - wN, pNear.y + 1);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+      }
+
+      // 3. 도로 양옆 3D 나무 & 꽃 (원근 정렬)
+      const PROP_COUNT = 8;
+      const propSpacing = 1.3;
+      const propPhase = roadZOffset % propSpacing;
+      for (let i = PROP_COUNT; i >= 0; i--) {
+        const z = i * propSpacing + (propSpacing - propPhase);
+        if (z < 0.05 || z > 10.2) continue;
+        const p = projectZ(z);
+        const treeScale = p.t * 1.1;
+        const lx = W / 2 - p.roadHalfW * 1.28;
+        const rx = W / 2 + p.roadHalfW * 1.28;
+        draw3DTree(lx, p.y, treeScale, i % 2 === 0);
+        draw3DTree(rx, p.y, treeScale, i % 2 === 1);
+      }
+
+      // 4. 결승선 게이트 (진행도 78% 이후 지평선에서 다가옴!)
+      if (raceProgress > 0.78) {
+        const finishZ = Math.max(0.15, (1.0 - raceProgress) / 0.22 * 8.5);
+        const pf = projectZ(finishZ);
+        const archW = pf.roadHalfW * 2.1;
+        const archH = 56 * pf.t;
+        const postW = Math.max(3, 8 * pf.t);
+
+        ctx.save();
+        ctx.fillStyle = '#ff6fa8';
+        ctx.fillRect(W / 2 - archW / 2, pf.y - archH, postW, archH);
+        ctx.fillRect(W / 2 + archW / 2 - postW, pf.y - archH, postW, archH);
+
+        // 체크무늬 배너
+        const bannerH = Math.max(6, 16 * pf.t);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(W / 2 - archW / 2, pf.y - archH, archW, bannerH);
+        const cells = 10;
+        const cellW = archW / cells;
+        ctx.fillStyle = '#2b2440';
+        for (let c = 0; c < cells; c++) {
+          if (c % 2 === 0) {
+            ctx.fillRect(W / 2 - archW / 2 + c * cellW, pf.y - archH, cellW, bannerH / 2);
+          } else {
+            ctx.fillRect(W / 2 - archW / 2 + c * cellW, pf.y - archH + bannerH / 2, cellW, bannerH / 2);
+          }
+        }
+        ctx.restore();
       }
     }
 
-    // 나노 바나나 고퀄리티 레이싱카 + 이서 그리기
-    function drawCart(x, y, t) {
-      const lean = clamp((targetX - cartX) * 0.0032, -0.22, 0.22);
-      if (common.art && common.art.drawYiseoCar && common.art.drawYiseoCar(ctx, x, y, 1.0, t, state === 'play' ? lean : 0)) {
-        // 작은 배기구 연기 효과
-        if (state === 'play' && Math.random() < 0.32) {
-          spawnParticles(x + rand(-12, 12), y + 36, 'rgba(255,215,235,0.6)', 1);
+    function draw3DTree(x, y, sc, withFlowers) {
+      if (sc < 0.08) return;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(sc, sc);
+      // 그림자
+      ctx.fillStyle = 'rgba(20, 60, 30, 0.22)';
+      ellipse(0, 2, 16, 5);
+      // 줄기
+      ctx.fillStyle = '#8d5524';
+      ctx.fillRect(-4, -18, 8, 20);
+      // 3D 수관 (입체 2단)
+      ctx.fillStyle = '#2b8a3e';
+      circle(0, -28, 17);
+      ctx.fillStyle = '#40c057';
+      circle(-4, -33, 13);
+      ctx.fillStyle = '#69db7c';
+      circle(-7, -37, 7);
+      if (withFlowers) {
+        ctx.fillStyle = '#ff85c0';
+        circle(7, -25, 3.2);
+        circle(-8, -22, 2.8);
+      }
+      ctx.restore();
+    }
+
+    // 3D 장애물 자동차 & 꼬깔콘 그리기
+    function draw3DObstacle(obs) {
+      const p = projectZ(obs.z);
+      const x = laneToWorldX(obs.laneOffset, p.roadHalfW);
+      const y = p.y;
+      const sc = p.t * 1.18;
+      if (sc < 0.08) return;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(sc, sc);
+
+      if (obs.type === 'cone') {
+        // 3D 안전 꼬깔콘 2개
+        for (const ox of [-13, 13]) {
+          ctx.fillStyle = 'rgba(0,0,0,0.28)';
+          ellipse(ox, 2, 11, 4);
+          ctx.fillStyle = '#d9480f';
+          rrect(ox - 9, -3, 18, 5, 2);
+          ctx.fillStyle = '#ff922b';
+          ctx.beginPath();
+          ctx.moveTo(ox - 7, -3);
+          ctx.lineTo(ox - 2, -26);
+          ctx.lineTo(ox + 2, -26);
+          ctx.lineTo(ox + 7, -3);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.moveTo(ox - 5, -10);
+          ctx.lineTo(ox - 3.5, -16);
+          ctx.lineTo(ox + 3.5, -16);
+          ctx.lineTo(ox + 5, -10);
+          ctx.closePath();
+          ctx.fill();
         }
+        ctx.restore();
         return;
       }
 
-      // 로딩 전 폴백 벡터 카트
+      const isTruck = obs.type === 'truck';
+      const isSuv = obs.type === 'suv';
+      const bodyW = isTruck ? 56 : 52;
+      const bodyH = isTruck ? 24 : (isSuv ? 22 : 18);
+      const cabH = isTruck ? 22 : (isSuv ? 18 : 14);
+
+      // 바닥 3D 그림자
+      ctx.fillStyle = 'rgba(15, 10, 30, 0.35)';
+      ellipse(0, 3, bodyW * 0.56, 9);
+
+      // 타이어 4개 (좌우)
+      ctx.fillStyle = '#1e1b29';
+      rrect(-bodyW / 2 - 3, -10, 9, 13, 3);
+      rrect(bodyW / 2 - 6, -10, 9, 13, 3);
+
+      // 차체 하단 범퍼 (어두운 음영)
+      ctx.fillStyle = obs.darkColor;
+      rrect(-bodyW / 2, -bodyH, bodyW, bodyH - 2, 7);
+
+      // 차체 전면 메인 (밝은 톤)
+      ctx.fillStyle = obs.color;
+      rrect(-bodyW / 2 + 2, -bodyH - 2, bodyW - 4, bodyH - 3, 6);
+
+      // 상단 캐빈/루프 (원근 사다리꼴)
+      const cabTopW = isTruck ? bodyW - 10 : bodyW - 16;
+      const cabBotW = bodyW - 6;
+      ctx.fillStyle = obs.roofColor;
+      ctx.beginPath();
+      ctx.moveTo(-cabTopW / 2, -bodyH - cabH);
+      ctx.lineTo(cabTopW / 2, -bodyH - cabH);
+      ctx.lineTo(cabBotW / 2, -bodyH);
+      ctx.lineTo(-cabBotW / 2, -bodyH);
+      ctx.closePath();
+      ctx.fill();
+
+      // 전면 유리창 (하늘 반사 그라데이션)
+      const glassGrad = ctx.createLinearGradient(0, -bodyH - cabH + 3, 0, -bodyH - 2);
+      glassGrad.addColorStop(0, '#a5d8ff');
+      glassGrad.addColorStop(1, '#339af0');
+      ctx.fillStyle = glassGrad;
+      ctx.beginPath();
+      ctx.moveTo(-cabTopW / 2 + 4, -bodyH - cabH + 3);
+      ctx.lineTo(cabTopW / 2 - 4, -bodyH - cabH + 3);
+      ctx.lineTo(cabBotW / 2 - 4, -bodyH - 2);
+      ctx.lineTo(-cabBotW / 2 + 4, -bodyH - 2);
+      ctx.closePath();
+      ctx.fill();
+
+      // 유리창 하이라이트 사선
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(-cabTopW / 2 + 7, -bodyH - cabH + 4);
+      ctx.lineTo(-cabTopW / 2 + 13, -bodyH - cabH + 4);
+      ctx.lineTo(-cabBotW / 2 + 10, -bodyH - 3);
+      ctx.lineTo(-cabBotW / 2 + 6, -bodyH - 3);
+      ctx.closePath();
+      ctx.fill();
+
+      // 빛나는 헤드라이트 2개
+      ctx.fillStyle = '#fff9db';
+      rrect(-bodyW / 2 + 5, -bodyH + 4, 10, 6, 3);
+      rrect(bodyW / 2 - 15, -bodyH + 4, 10, 6, 3);
+
+      // 라디에이터 그릴
+      ctx.fillStyle = '#2b2440';
+      rrect(-10, -bodyH + 6, 20, 6, 2);
+
+      // 번호판
+      ctx.fillStyle = '#ffffff';
+      rrect(-7, -7, 14, 5, 1.5);
+
+      ctx.restore();
+    }
+
+    // 이서의 3D 레이싱카 그리기 (플레이어 + 타이틀/클리어용)
+    function drawPlayerCar(x, y, t, lean, blink) {
+      if (blink) return;
       ctx.save();
       ctx.translate(x, y);
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      ellipse(0, 18, 30, 10);
-      ctx.fillStyle = '#ff6da6';
-      rrect(-26, -10, 52, 28, 12);
-      ctx.fillStyle = '#ff8ec0';
-      rrect(-22, -6, 44, 20, 8);
-      if (common.art && common.art.drawYiseo) common.art.drawYiseo(ctx, 0, -22, 0.78, t, false);
-      ctx.restore();
-    }
 
-    // 도로 렌더링 (동화 속 꽃길 + 귀여운 동물 응원단)
-    function drawRoad() {
-      // 배경 잔디 (부드러운 민트-연두 그라데이션)
-      const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#b2f2bb');
-      g.addColorStop(1, '#8ce99a');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
+      // 3D 바닥 그림자 & 부스트 글로우
+      ctx.fillStyle = 'rgba(20, 10, 40, 0.32)';
+      ellipse(0, 22, 34, 11);
 
-      // 트랙 잔디 꽃 장식
-      if (common.art) {
-        for (let i = 0; i < 4; i++) {
-          const fy = ((roadOffsetY * 0.7 + i * 170) % (H + 40)) - 20;
-          common.art.drawFlower(ctx, 13, fy, 5.5, i % 2 === 0 ? '#ff9ec4' : '#ffe066', '#ffffff');
-          common.art.drawFlower(ctx, W - 13, (fy + 85) % H, 5.5, i % 2 === 0 ? '#b197fc' : '#ff8787', '#ffe066');
+      if (state === 'race') {
+        // 배기 부스트 불꽃
+        const flameH = 10 + Math.sin(t * 45) * 4;
+        ctx.fillStyle = 'rgba(255, 150, 50, 0.85)';
+        ellipse(-11, 24 + flameH * 0.3, 4, flameH * 0.5);
+        ellipse(11, 24 + flameH * 0.3, 4, flameH * 0.5);
+      }
+
+      if (common.art && common.art.drawYiseoCar && common.art.drawYiseoCar(ctx, 0, 0, 1.0, t, lean)) {
+        if (state === 'race' && Math.random() < 0.35) {
+          spawnParticles(x + rand(-14, 14), y + 32, 'rgba(255,220,240,0.65)', 1);
         }
+        ctx.restore();
+        return;
       }
 
-      // 도로 아스팔트 (부드러운 라벤더 그레이)
-      const roadLeft = 30;
-      const roadWidth = 300;
-      ctx.fillStyle = '#5c4e6b';
-      ctx.fillRect(roadLeft, 0, roadWidth, H);
-
-      // 도로 양쪽 안전 경계석 (핑크 & 화이트 체크)
-      const curbH = 24;
-      const curbOffset = roadOffsetY % (curbH * 2);
-      for (let y = -curbH * 2 + curbOffset; y < H + curbH; y += curbH) {
-        const isPink = Math.floor(y / curbH) % 2 === 0;
-        ctx.fillStyle = isPink ? '#ff6fa8' : '#ffffff';
-        ctx.fillRect(roadLeft - 8, y, 8, curbH);
-        ctx.fillRect(roadLeft + roadWidth, y, 8, curbH);
-      }
-
-      // 차선 구분 점선 (화이트)
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-      ctx.lineWidth = 4;
-      ctx.setLineDash([20, 20]);
-      ctx.lineDashOffset = -roadOffsetY;
-
-      // 1-2차선 사이
-      ctx.beginPath();
-      ctx.moveTo(130, 0); ctx.lineTo(130, H);
-      ctx.stroke();
-
-      // 2-3차선 사이
-      ctx.beginPath();
-      ctx.moveTo(230, 0); ctx.lineTo(230, H);
-      ctx.stroke();
-
-      ctx.setLineDash([]); // 복원
-    }
-
-    // 도로 위 단어 카드 렌더링
-    function drawWordItem(item) {
-      ctx.save();
-      ctx.translate(item.x, item.y);
-
-      // 그림자
-      ctx.fillStyle = 'rgba(0,0,0,0.2)';
-      rrect(-42, -16, 84, 34, 10);
-
-      // 카드 배경
-      ctx.fillStyle = '#ffffff';
-      rrect(-40, -18, 80, 32, 10);
-
-      // 테두리
-      ctx.strokeStyle = item.color;
-      ctx.lineWidth = 3;
-      rrect(-40, -18, 80, 32, 10);
-      ctx.stroke();
-
-      // 단어 텍스트
-      text(item.text, 0, -2, 15, item.color, 'center', null, 700);
-
+      // 폴백 3D 카트
+      ctx.rotate(lean);
+      ctx.fillStyle = '#ff6da6';
+      rrect(-26, -12, 52, 28, 12);
+      ctx.fillStyle = '#ff8ec0';
+      rrect(-22, -8, 44, 20, 8);
+      if (common.art && common.art.drawYiseo) common.art.drawYiseo(ctx, 0, -24, 0.78, t, false);
       ctx.restore();
     }
 
-    // 업데이트: 주행 루프
-    function updatePlay(dt) {
-      roadOffsetY += roadSpeed * dt;
+    // ---------- 업데이트 루프 ----------
 
-      // 카트 부드러운 차선 이동 보간
-      cartX += (targetX - cartX) * Math.min(1, dt * 14);
+    function updateRace(dt) {
+      roadZOffset += roadSpeed * dt;
+      raceProgress = Math.min(1, raceProgress + dt / raceDuration);
 
-      // 스폰 타이머
-      if (wordsOnRoad.length === 0) {
+      // 부드러운 차선 이동
+      cartLanePos += (targetLanePos - cartLanePos) * Math.min(1, dt * 13);
+      if (cartInv > 0) cartInv = Math.max(0, cartInv - dt);
+
+      // 88% 이후에는 새 장애물 스폰 중지 (결승선 통과 연출)
+      if (raceProgress < 0.88) {
         spawnTimer -= dt;
         if (spawnTimer <= 0) {
-          spawnWordRow();
+          spawnObstacleWave();
+          spawnTimer = Math.max(0.72, 1.38 - Math.min(level, 20) * 0.028);
         }
       }
 
-      // 도로 위 단어 이동 및 충돌 체크
-      let missedCorrect = false;
-      for (let i = wordsOnRoad.length - 1; i >= 0; i--) {
-        const item = wordsOnRoad[i];
-        item.y += roadSpeed * dt;
+      const pPlayer = projectZ(PLAYER_Z);
+      const playerScreenX = laneToWorldX(cartLanePos, pPlayer.roadHalfW);
 
-        // 카트와 충돌 체크 (Y축 45px 이내, 같은 차선)
-        const hitDistance = Math.abs(item.y - cartY);
-        const hitLane = Math.abs(item.x - cartX) < 35;
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const obs = obstacles[i];
+        obs.z -= (roadSpeed + obs.speed) * dt;
 
-        if (hitDistance < 28 && hitLane) {
-          // 충돌 발생!
-          if (item.isCorrect) {
-            // 정답 획득! 오직 문제 정답일 때만 포인트 지급!
-            sfx('correct');
-            spawnParticles(item.x, item.y, '#ff4f9a', 20);
-            spawnParticles(item.x, item.y, '#ffd34d', 12);
-            if (common.addPoints) common.addPoints(getRewardPoints(), item.x, item.y - 24);
-            currentCorrect++;
-            wordsOnRoad = []; // 남은 단어 클리어
+        // 충돌 체크
+        if (Math.abs(obs.z - PLAYER_Z) < 0.14 && Math.abs(obs.laneOffset - cartLanePos) < 0.56) {
+          if (cartInv <= 0) {
+            sfx('hit');
+            lives--;
+            cartInv = 1.4;
+            shakeTime = 0.28;
+            spawnParticles(playerScreenX, pPlayer.y - 14, '#ff4f9a', 18);
+            spawnParticles(playerScreenX, pPlayer.y - 14, '#ffd43b', 10);
+            obstacles.splice(i, 1);
 
-            if (currentCorrect >= requiredCorrect) {
-              // 레벨 클리어! 다음 랜덤 게임 배정
-              sfx('win');
-              if (level >= (save.max || 1)) {
-                save.max = level + 1;
-              }
-              save.level = level + 1;
-              if (save.level >= save.max) save.halfReward = false;
-              level = save.level;
+            if (lives <= 0) {
+              save.todayFails = (save.todayFails || 0) + 1;
               persist();
-              nextAssignedMode = common.onModeCleared ? common.onModeCleared('racing') : 'hanja';
-              state = 'levelClear';
-              return;
-            } else {
-              // 다음 문제 출제
-              setupQuestion();
+              shakeTime = 0;
+              sfx('over');
+              state = getRemainingDailyFails() <= 0 ? 'over' : 'raceOver';
               return;
             }
-          } else {
-            // 오답 획득 ➔ 일시정지 및 정답 표기 복습!
-            triggerWrongReview(item.text);
-            return;
+            continue;
           }
         }
 
-        // 화면 밖으로 지나간 단어 체크
-        if (item.y > H + 40) {
-          if (item.isCorrect) {
-            missedCorrect = true;
-          }
-          wordsOnRoad.splice(i, 1);
+        if (!obs.passed && obs.z < PLAYER_Z - 0.1) {
+          obs.passed = true;
+          dodgedCount++;
+        }
+
+        if (obs.z < -0.15) {
+          obstacles.splice(i, 1);
         }
       }
 
-      // 만약 정답 단어를 놓치고 지나쳤다면 오답 처리 및 복습 일시정지
-      if (missedCorrect) {
-        wordsOnRoad = [];
-        triggerWrongReview('(놓침)');
+      // 결승선 도착! -> 1단계 클리어!
+      if (raceProgress >= 1) {
+        sfx('win');
+        obstacles = [];
+        raceClearTimer = 1.6;
+        spawnParticles(W / 2, H / 2 - 40, '#ffd43b', 25);
+        spawnParticles(W / 2, H / 2 - 40, '#ff6fa8', 20);
+        state = 'raceClear';
       }
     }
 
-    // 업데이트: 오답 복습 일시정지 루프
+    function updateQuiz(dt) {
+      for (const cs of cardStates) {
+        if (cs.shake > 0) cs.shake = Math.max(0, cs.shake - dt);
+      }
+
+      if (waitingNext) {
+        if (quizFinishTimer > 0) {
+          quizFinishTimer -= dt;
+          if (quizFinishTimer <= 0) {
+            sfx('win');
+            if (level >= (save.max || 1)) {
+              save.max = level + 1;
+            }
+            save.level = level + 1;
+            if (save.level >= save.max) save.halfReward = false;
+            level = save.level;
+            persist();
+            nextAssignedMode = common.onModeCleared ? common.onModeCleared('racing') : 'hanja';
+            state = 'levelClear';
+          }
+        } else {
+          nextTimer -= dt;
+          if (nextTimer <= 0) {
+            setupQuestion();
+          }
+        }
+      }
+    }
+
     function updateReviewWrong(dt) {
       reviewTimer -= dt;
       if (reviewTimer <= 0) {
-        if (lives <= 0) {
-          // 기회 소진 ➔ 레벨 다운
-          triggerLevelDown();
-        } else {
-          // 남은 기회가 있으므로 문제 재출제 후 계속 플레이
-          state = 'play';
-          setupQuestion();
-        }
+        triggerLevelDown();
       }
     }
 
-    // 전체 메인 렌더 함수
+    // ---------- 메인 렌더 ----------
     function render(dt) {
       time += dt;
 
-      // ★ 화면 흔들림(shake) 감쇄는 매 프레임 무조건 수행하여 누적 방지
-      if (shakeTime > 0) {
-        shakeTime = Math.max(0, shakeTime - dt);
-      }
+      if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
 
-      // 파티클 업데이트
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.x += p.vx * dt;
@@ -389,133 +738,238 @@
         if (p.life <= 0) particles.splice(i, 1);
       }
 
-      // 상태별 업데이트
-      if (state === 'play') {
-        updatePlay(dt);
+      if (state === 'race') {
+        updateRace(dt);
+      } else if (state === 'raceClear') {
+        raceClearTimer -= dt;
+        if (raceClearTimer <= 0) startQuizPhase();
+      } else if (state === 'play') {
+        updateQuiz(dt);
       } else if (state === 'reviewWrong') {
         updateReviewWrong(dt);
-      } else if (state === 'levelDown' || state === 'over' || state === 'title' || state === 'levelClear') {
-        // 게임 오버/대기 상태에서는 흔들림 100% 차단
+      } else {
         shakeTime = 0;
       }
 
-      // 화면 흔들림 적용 (오직 play 또는 reviewWrong 극초반에만, 그 외 상태에선 0)
-      ctx.save();
-      if (shakeTime > 0 && (state === 'play' || state === 'reviewWrong')) {
-        const shakeMag = shakeTime * 8;
-        const sx = (Math.random() - 0.5) * shakeMag;
-        const sy = (Math.random() - 0.5) * shakeMag;
-        ctx.translate(sx, sy);
-      }
-
-      // 도로 및 배경 그리기
-      drawRoad();
-
-      // 도로 위 단어들 그리기
-      for (const item of wordsOnRoad) {
-        drawWordItem(item);
-      }
-
-      // 카트 그리기 (플레이/복습/일시정지 중)
-      if (state === 'play' || state === 'reviewWrong' || state === 'pause') {
-        drawCart(cartX, cartY, time);
-      }
-
-      // 파티클 그리기
-      for (const p of particles) {
-        ctx.fillStyle = p.color;
-        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-        circle(p.x, p.y, p.size);
-      }
-      ctx.globalAlpha = 1.0;
-
-      ctx.restore(); // shake 변환 복원
-
-      // 상단 HUD (플레이/복습 중)
-      if (state === 'play' || state === 'reviewWrong' || state === 'pause') {
-        // 상단 바 배경
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-        ctx.fillRect(0, 0, W, 85);
-
-        // 홈 버튼
-        button(10, 8, 50, 32, '🏠', () => {
-          shakeTime = 0;
-          returnToHub();
-        }, '#fff', '#e56aa0');
-
-        // 레벨 표시
-        text(`Lv.${level}`, 68, 28, 16, '#c43378', 'left', null, 700);
-
-        // 진행률 게이지 (맞힌 개수 / 목표 개수)
-        const barW = 100;
-        const barH = 10;
-        const barX = 135;
-        const barY = 18;
-        ctx.fillStyle = '#ffd1e4';
-        rrect(barX, barY, barW, barH, 5);
-        ctx.fillStyle = '#ff4f9a';
-        rrect(barX, barY, barW * (currentCorrect / requiredCorrect), barH, 5);
-        text(`${currentCorrect}/${requiredCorrect}`, barX + barW + 18, 26, 12, '#888', 'left', null, 600);
-
-        // 하트 (남은 기회 2회)
-        for (let i = 0; i < 2; i++) {
-          ctx.fillStyle = i < lives ? '#ff3366' : '#ddc0cb';
-          heart(W - 45 + i * 22, 22, 8);
+      // 1단계 3D 자동차 피하기 렌더링
+      if (state === 'race' || state === 'raceClear' || state === 'raceOver' || state === 'pause') {
+        ctx.save();
+        if (shakeTime > 0 && state === 'race') {
+          const mag = shakeTime * 10;
+          ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
         }
 
-        // 현재 퀴즈 질문 프롬프트 카드
+        draw3DRoad();
+
+        // 깊이 정렬(먼 장애물 먼저)
+        const sortedObs = obstacles.slice().sort((a, b) => b.z - a.z);
+        for (const obs of sortedObs) {
+          draw3DObstacle(obs);
+        }
+
+        // 플레이어 레이싱카
+        const pPlayer = projectZ(PLAYER_Z);
+        const playerX = laneToWorldX(cartLanePos, pPlayer.roadHalfW);
+        const lean = clamp((targetLanePos - cartLanePos) * 0.22, -0.24, 0.24);
+        const blink = cartInv > 0 && Math.floor(time * 16) % 2 === 0;
+        drawPlayerCar(playerX, pPlayer.y - 26, time, state === 'race' ? lean : 0, blink);
+
+        // 파티클
+        for (const p of particles) {
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          circle(p.x, p.y, p.size);
+        }
+        ctx.globalAlpha = 1;
+        ctx.restore();
+
+        // 상단 HUD (1단계 레이싱)
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.fillRect(0, 0, W, 56);
+        button(10, 10, 52, 34, '🏠', () => { shakeTime = 0; returnToHub(); state = 'title'; }, '#fff', '#845ef7');
+        text(`Lv.${level} 레이싱`, 70, 27, 14, '#5f3dc4', 'left', null, 800);
+
+        // 결승선 진행 바
+        const barX = 160, barY = 20, barW = 92, barH = 12;
+        ctx.fillStyle = '#e9ecef';
+        rrect(barX, barY, barW, barH, 6);
+        ctx.fillStyle = '#845ef7';
+        rrect(barX, barY, Math.max(8, barW * raceProgress), barH, 6);
+        text('🏁', barX + barW + 14, 26, 14, '#333', 'center');
+
+        // 하트 3개
+        for (let i = 0; i < 3; i++) {
+          ctx.fillStyle = i < lives ? '#ff3366' : '#dee2e6';
+          heart(W - 56 + i * 20, 26, 7.5);
+        }
+
+        // 하단 조작 안내
+        if (state === 'race') {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+          rrect(24, H - 38, W - 48, 28, 14);
+          text('◀ 좌 / 우 터치 또는 드래그로 자동차 피하기! ▶', W / 2, H - 24, 11.5, '#5f3dc4', 'center', null, 700);
+        }
+      }
+
+      // 1단계 클리어 배너 -> 2단계 영단어 퀴즈 전환
+      if (state === 'raceClear') {
+        ctx.fillStyle = 'rgba(20, 15, 45, 0.45)';
+        ctx.fillRect(0, 0, W, H);
+        panel(210, 190);
+        text('🏁 1단계 레이싱 성공!', W / 2, 260, 24, '#7048e8', 'center', '#fff', 800);
+        text('이제 영단어 퀴즈를 풀며 포인트를 모아요!', W / 2, 305, 13.5, '#495057', 'center', null, 700);
+        text('잠시 후 퀴즈 시작! ✨', W / 2, 342, 16, '#e64980', 'center', null, 800);
+      }
+
+      // 1단계 자동차 충돌 게임오버 (레벨 유지 재도전)
+      if (state === 'raceOver') {
+        ctx.fillStyle = 'rgba(255, 240, 245, 0.94)';
+        ctx.fillRect(0, 0, W, H);
+        panel(170, 280);
+        text('💥 앗! 부딪혔어요', W / 2, 224, 26, '#e64980', 'center', '#fff', 800);
+        text('자동차를 피해 결승선까지 달려요!', W / 2, 264, 14, '#5f3dc4', 'center', null, 700);
+        const rem = getRemainingDailyFails();
+        text(`오늘 남은 기회: ${rem}/3회`, W / 2, 296, 14, '#d9480f', 'center', null, 700);
+        button(54, 332, 252, 56, `Lv.${level} 다시 레이싱 ▶`, () => startLevel(level), '#845ef7', '#ffffff');
+        button(90, 402, 180, 44, '🏠 메인 마을로', () => { state = 'title'; returnToHub(); }, '#fff', '#7048e8');
+      }
+
+      // 2단계 영단어 3카드 퀴즈 렌더링
+      if (state === 'play' || state === 'reviewWrong') {
+        if (common.art && common.art.drawMeadowBackdrop) {
+          common.art.drawMeadowBackdrop(ctx, W, H, time, { horizonY: 485, showPath: false });
+        } else {
+          ctx.fillStyle = '#f3f0ff'; ctx.fillRect(0, 0, W, H);
+        }
+
+        // 상단 HUD
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.fillRect(0, 0, W, 62);
+        button(10, 12, 50, 34, '🏠', () => { shakeTime = 0; returnToHub(); state = 'title'; }, '#fff', '#845ef7');
+        text(`Lv.${level} · 영단어`, 68, 29, 14, '#5f3dc4', 'left', null, 800);
+
+        const barX = 165, barY = 23, barW = 86, barH = 11;
+        ctx.fillStyle = '#e5dbff';
+        rrect(barX, barY, barW, barH, 5.5);
+        ctx.fillStyle = '#845ef7';
+        rrect(barX, barY, barW * (currentCorrect / requiredCorrect), barH, 5.5);
+        text(`${currentCorrect}/${requiredCorrect}`, barX + barW + 18, 28, 12, '#7048e8', 'center', null, 700);
+
+        for (let i = 0; i < 2; i++) {
+          ctx.fillStyle = i < lives ? '#ff3366' : '#dee2e6';
+          heart(W - 44 + i * 22, 28, 8);
+        }
+
+        // 문제 프롬프트 카드
         if (question) {
-          ctx.fillStyle = '#fffaea';
-          rrect(20, 44, W - 40, 36, 10);
-          ctx.strokeStyle = '#f5c842';
-          ctx.lineWidth = 2;
-          rrect(20, 44, W - 40, 36, 10);
+          ctx.fillStyle = '#ffffff';
+          rrect(20, 78, W - 40, 122, 18);
+          ctx.strokeStyle = '#b197fc';
+          ctx.lineWidth = 3;
+          rrect(20, 78, W - 40, 122, 18);
           ctx.stroke();
 
-          const promptLabel = question.mode === 'en_to_ko' ? '뜻을 찾아요:' : '영단어를 찾아요:';
-          text(promptLabel, 32, 66, 13, '#b8860b', 'left', null, 600);
-          text(question.prompt, W / 2 + 35, 67, 18, '#d63384', 'center', null, 800);
+          const subLabel = question.mode === 'ko_to_en' ? '뜻을 보고 알맞은 영단어를 고르세요!' : '영단어를 보고 알맞은 뜻을 고르세요!';
+          text(subLabel, W / 2, 108, 13, '#7048e8', 'center', null, 700);
+          text(question.prompt, W / 2, 156, 30, '#d63384', 'center', null, 800);
         }
 
-        // 하단 터치 안내 / 차선 변경 화살표 버튼
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-        rrect(20, H - 42, W - 40, 32, 16);
-        text('좌/우를 터치하거나 드래그하여 차선 변경!', W / 2, H - 22, 12, '#6a4c7a', 'center', null, 600);
+        // 3개의 선택 카드
+        if (question && question.items) {
+          for (let i = 0; i < 3; i++) {
+            const item = question.items[i];
+            const cs = cardStates[i] || {};
+            const sx = cs.shake > 0 ? Math.sin(time * 60) * 5 : 0;
+            const x = CARD_XS[i] + sx;
+            const y = CARD_Y;
+
+            ctx.save();
+            // 그림자
+            ctx.fillStyle = 'rgba(60, 40, 100, 0.16)';
+            rrect(x + 2, y + 6, CARD_W, CARD_H, 16);
+
+            let bg = '#ffffff';
+            let border = '#b197fc';
+            let txtColor = '#4a2350';
+            if (cs.revealed) {
+              bg = '#ebfbee';
+              border = '#40c057';
+              txtColor = '#2b8a3e';
+            } else if (cs.isWrong) {
+              bg = '#fff5f5';
+              border = '#fa5252';
+              txtColor = '#c92a2a';
+            }
+
+            ctx.fillStyle = bg;
+            rrect(x, y, CARD_W, CARD_H, 16);
+            ctx.strokeStyle = border;
+            ctx.lineWidth = 3;
+            rrect(x, y, CARD_W, CARD_H, 16);
+            ctx.stroke();
+
+            // 상단 번호 뱃지
+            ctx.fillStyle = cs.revealed ? '#40c057' : (cs.isWrong ? '#fa5252' : '#845ef7');
+            circle(x + CARD_W / 2, y + 24, 12);
+            text(String(i + 1), x + CARD_W / 2, y + 24, 12, '#ffffff', 'center', null, 800);
+
+            // 단어 텍스트 (길이에 따라 폰트 크기 자동 조절)
+            const len = item.text.length;
+            const fontSize = len >= 9 ? 13.5 : (len >= 6 ? 16 : 19);
+            text(item.text, x + CARD_W / 2, y + CARD_H / 2 + 10, fontSize, txtColor, 'center', null, 800);
+            ctx.restore();
+          }
+        }
+
+        // 파티클
+        for (const p of particles) {
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          circle(p.x, p.y, p.size);
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        rrect(26, H - 40, W - 52, 28, 14);
+        text(`정답 카드를 고르면 ⭐ +${getRewardPoints()} 포인트가 쌓여요!`, W / 2, H - 26, 12, '#5f3dc4', 'center', null, 700);
       }
 
-      // 오답 복습 정지 오버레이
+      // 오답 복습 오버레이
       if (state === 'reviewWrong' && wrongReviewInfo) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
         ctx.fillRect(0, 0, W, H);
+        panel(188, 248);
+        text('💡 아쉬워요! 다시 기억해요', W / 2, 228, 20, '#e64980', 'center', '#fff', 800);
 
-        panel(200, 240);
-        text('💡 아쉬워요! 다시 기억해요', W / 2, 240, 20, '#e64980', 'center', '#fff', 800);
-
-        // 문제와 정답 카드
         ctx.fillStyle = '#fff4e6';
-        rrect(50, 260, 260, 75, 12);
+        rrect(45, 252, 270, 78, 14);
         ctx.strokeStyle = '#ffa94d';
-        ctx.lineWidth = 2;
-        rrect(50, 260, 260, 75, 12);
+        ctx.lineWidth = 2.5;
+        rrect(45, 252, 270, 78, 14);
         ctx.stroke();
 
-        text(`문제: ${wrongReviewInfo.prompt}`, W / 2, 285, 16, '#d9480f', 'center', null, 700);
-        text(`정답 ➔ [ ${wrongReviewInfo.answer} ]`, W / 2, 318, 20, '#ff1493', 'center', null, 800);
+        text(`문제: ${wrongReviewInfo.prompt}`, W / 2, 278, 16, '#d9480f', 'center', null, 700);
+        text(`정답 ➔ [ ${wrongReviewInfo.answer} ]`, W / 2, 312, 20, '#ff1493', 'center', null, 800);
 
-        // 남은 시간 게이지 바
         const progress = Math.max(0, reviewTimer / REVIEW_DURATION);
         ctx.fillStyle = '#ffc078';
-        rrect(70, 350, 220 * progress, 8, 4);
+        rrect(60, 344, 240 * progress, 8, 4);
 
-        if (lives <= 0) {
-          text('하트를 모두 잃었어요! 😢', W / 2, 385, 15, '#c92a2a', 'center', null, 700);
-          text('잠시 후 이전 레벨로 이동해요', W / 2, 408, 13, '#868e96', 'center');
-        } else {
-          text('잠시 후 다시 출발합니다 🏎️💨', W / 2, 388, 14, '#495057', 'center', null, 600);
-        }
+        text('하트를 모두 잃어 레벨이 1단계 내려가요 😢', W / 2, 382, 13.5, '#c92a2a', 'center', null, 700);
+        text('잠시 후 레이싱부터 다시 도전해요!', W / 2, 408, 12.5, '#868e96', 'center');
       }
 
-      // 타이틀 화면 (레벨 선택 불가, 현재 레벨 고정!)
+      // 일시정지 오버레이
+      if (state === 'pause') {
+        ctx.fillStyle = 'rgba(20, 15, 45, 0.55)';
+        ctx.fillRect(0, 0, W, H);
+        panel(200, 210);
+        text('⏸️ 일시정지', W / 2, 245, 24, '#7048e8', 'center', '#fff', 800);
+        button(65, 285, 230, 52, '▶ 계속 달리기', () => { state = 'race'; }, '#845ef7', '#ffffff');
+        button(85, 350, 190, 44, '🏠 메인 마을로', () => { state = 'title'; returnToHub(); }, '#fff', '#7048e8');
+      }
+
+      // 타이틀 화면
       if (state === 'title') {
         if (common.art && common.art.drawMeadowBackdrop) {
           common.art.drawMeadowBackdrop(ctx, W, H, time, { horizonY: 470, showPath: true });
@@ -523,32 +977,28 @@
           ctx.fillStyle = '#dff4ff'; ctx.fillRect(0, 0, W, H);
         }
 
-        // 상단 홈 버튼 & 보유 포인트
         button(14, 14, 68, 36, '🏠 홈', () => returnToHub(), '#9d7ad2', '#ffffff');
         const pts = common.getPoints ? common.getPoints() : 0;
         ctx.fillStyle = '#fff3bf';
         rrect(W - 110, 16, 96, 32, 12);
         text(`⭐ ${pts} P`, W - 62, 32, 14, '#d9480f', 'center', null, 800);
 
-        // 타이틀 로고 & 응원 동물 친구
-        drawCart(W / 2, 138 + Math.sin(time * 3) * 6, time);
+        drawPlayerCar(W / 2, 138 + Math.sin(time * 3) * 6, time, 0, false);
         if (common.art && common.getPetProgress) {
           const pet = common.getPetProgress().current;
           common.art.drawPet(ctx, pet.id, 72, 175, 0.9, time, 'happy');
           common.art.drawPet(ctx, 'cat', 288, 175, 0.85, time + 0.8, 'normal');
         }
-        text('🏎️ 영어 레이싱', W / 2, 222, 31, '#7048e8', 'center', '#fff', 800);
-        text('꽃길을 달리며 영단어를 맞혀요!', W / 2, 254, 14, '#5f3dc4', 'center', null, 700);
+        text('🏎️ 3D 자동차 레이싱', W / 2, 222, 29, '#7048e8', 'center', '#fff', 800);
+        text('자동차 피하기 + 영단어 퀴즈 대모험!', W / 2, 254, 13.5, '#5f3dc4', 'center', null, 700);
 
-        // 현재 레벨 고정 카드 (레벨 선택 불가)
-        panel(276, 146);
-        text(`현재 도전 단계: Lv.${level}`, W / 2, 314, 21, '#4a2350', 'center', null, 800);
-        text('정답 단어를 먹으면 ⭐ +10 포인트!', W / 2, 346, 14, '#d9480f', 'center', null, 700);
-        text('2번 틀리면 하트 소진 & 레벨 다운 후 재도전', W / 2, 374, 12, '#c2255c', 'center', null, 600);
+        panel(274, 152);
+        text(`현재 도전 단계: Lv.${level}`, W / 2, 312, 20, '#4a2350', 'center', null, 800);
+        text('1단계: 3D 도로 자동차 피하기 🏎️', W / 2, 344, 13.5, '#495057', 'center', null, 700);
+        text('2단계: 영단어 퀴즈 정답 시 ⭐ +10 포인트!', W / 2, 370, 13.5, '#d9480f', 'center', null, 700);
         const rem = getRemainingDailyFails();
-        text(`오늘 남은 도전 기회: ${rem}/3회`, W / 2, 400, 13, rem > 0 ? '#7048e8' : '#c92a2a', 'center', null, 700);
+        text(`오늘 남은 도전 기회: ${rem}/3회`, W / 2, 398, 13, rem > 0 ? '#7048e8' : '#c92a2a', 'center', null, 700);
 
-        // 시작 버튼
         button(48, 446, 264, 68, `▶ Lv.${level} 레이싱 출발! 🏁`, () => startLevel(level), '#845ef7', '#ffffff', '클리어하면 다음 랜덤 게임으로 넘어가요!');
       }
 
@@ -557,14 +1007,14 @@
         ctx.fillStyle = 'rgba(255, 250, 255, 0.95)';
         ctx.fillRect(0, 0, W, H);
 
-        drawCart(W / 2, 125 + Math.sin(time * 3) * 6, time);
+        drawPlayerCar(W / 2, 125 + Math.sin(time * 3) * 6, time, 0, false);
         if (common.art && common.getPetProgress) {
           common.art.drawPet(ctx, common.getPetProgress().current.id, 78, 148, 0.9, time, 'happy');
           common.art.drawPet(ctx, 'chick', 282, 148, 0.9, time + 0.6, 'happy');
         }
         panel(185, 315);
         text('미션 클리어! 🎉', W / 2, 236, 30, '#ff3385', 'center', '#fff', 800);
-        text('모든 영단어를 멋지게 찾았어요 💖', W / 2, 276, 15, '#7a4e8a', 'center', null, 700);
+        text('레이싱과 영단어를 모두 정복했어요 💖', W / 2, 276, 15, '#7a4e8a', 'center', null, 700);
 
         const nextMeta = common.getModeMeta && nextAssignedMode ? common.getModeMeta(nextAssignedMode) : { icon: '🎲', name: '다음 게임' };
         text(`다음 랜덤 미션: ${nextMeta.icon} ${nextMeta.name}`, W / 2, 312, 15, '#d9480f', 'center', null, 800);
@@ -581,9 +1031,9 @@
         }, '#fff', '#9c36b5');
       }
 
-      // 레벨 다운 화면 (2회 오답으로 하트 소진)
+      // 레벨 다운 화면
       if (state === 'levelDown') {
-        shakeTime = 0; // 흔들림 절대 없음
+        shakeTime = 0;
         ctx.fillStyle = 'rgba(255, 240, 245, 0.95)';
         ctx.fillRect(0, 0, W, H);
 
@@ -595,14 +1045,8 @@
         const rem = getRemainingDailyFails();
         text(`오늘 남은 기회: ${rem}/3회`, W / 2, 300, 14, '#ff5fa8', 'center', null, 700);
 
-        button(55, 336, 250, 58, `Lv.${level} 다시 레이싱 ▶`, () => {
-          startLevel(level);
-        }, '#ff6fa8', '#ffffff');
-
-        button(90, 408, 180, 44, '🏠 메인 마을로', () => {
-          state = 'title';
-          returnToHub();
-        }, '#fff', '#9c36b5');
+        button(55, 336, 250, 58, `Lv.${level} 다시 레이싱 ▶`, () => startLevel(level), '#ff6fa8', '#ffffff');
+        button(90, 408, 180, 44, '🏠 메인 마을로', () => { state = 'title'; returnToHub(); }, '#fff', '#9c36b5');
       }
 
       // 일일 3회 제한 게임 오버
@@ -616,9 +1060,7 @@
         text('하루 3번의 기회를 모두 썼어요', W / 2, 255, 16, '#666', 'center');
         text('내일 3개의 하트가 다시 채워져요 💖', W / 2, 290, 14, '#ff5fa8', 'center');
 
-        button(60, 350, 240, 56, '🏠 메인 허브로', () => {
-          returnToHub();
-        }, '#fff', '#c2185b');
+        button(60, 350, 240, 56, '🏠 메인 허브로', () => { state = 'title'; returnToHub(); }, '#fff', '#c2185b');
       }
 
       // 팝업 모달
@@ -627,52 +1069,76 @@
         ctx.fillRect(0, 0, W, H);
         panel(200, 200);
         const lines = modalMsg.split('\n');
-        lines.forEach((l, idx) => {
-          text(l, W / 2, 250 + idx * 24, 16, '#4a2350', 'center');
-        });
+        lines.forEach((l, idx) => text(l, W / 2, 250 + idx * 24, 16, '#4a2350', 'center'));
         button(100, 330, 160, 46, '확인', () => { modalMsg = ''; }, '#ff8fc8', '#fff');
       }
     }
 
-    // 터치/클릭 입력 처리
+    // ---------- 입력 처리 ----------
+    function moveLane(dir) {
+      currentLane = clamp(currentLane + dir, 0, 2);
+      targetLanePos = currentLane - 1;
+    }
+
     function onPointerDown(p) {
-      if (state === 'play') {
-        // 좌/우 터치로 차선 변경 지원
-        if (p.x < W / 3) {
-          // 좌측 차선
-          currentLane = Math.max(0, currentLane - 1);
-        } else if (p.x > (W * 2) / 3) {
-          // 우측 차선
-          currentLane = Math.min(2, currentLane + 1);
-        } else {
-          // 중앙 차선 터치 시 중앙으로
-          currentLane = 1;
+      if (state === 'race') {
+        dragStartX = p.x;
+        dragStartPos = p;
+        dragMoved = false;
+      } else if (state === 'play' && !waitingNext) {
+        for (let i = 0; i < 3; i++) {
+          const x = CARD_XS[i];
+          const y = CARD_Y;
+          if (p.x >= x && p.x <= x + CARD_W && p.y >= y - 10 && p.y <= y + CARD_H + 10) {
+            selectCard(i);
+            return;
+          }
         }
-        targetX = LANES[currentLane];
       }
     }
 
     function onPointerMove(p) {
-      if (state === 'play') {
-        // 드래그로 직접 차선 지정 지원
-        if (p.x < 130) {
-          currentLane = 0;
-        } else if (p.x > 230) {
-          currentLane = 2;
-        } else {
-          currentLane = 1;
+      if (state === 'race' && dragStartX !== null) {
+        const dx = p.x - dragStartX;
+        if (Math.abs(dx) > 22) {
+          dragMoved = true;
+          moveLane(dx < 0 ? -1 : 1);
+          dragStartX = p.x;
         }
-        targetX = LANES[currentLane];
       }
     }
 
-    function onPointerUp() {}
+    function onPointerUp() {
+      if (state === 'race' && dragStartPos && !dragMoved) {
+        if (dragStartPos.x < W / 2) moveLane(-1);
+        else moveLane(1);
+      }
+      dragStartX = null;
+      dragStartPos = null;
+      dragMoved = false;
+    }
+
+    function onKeyDown(e) {
+      if (state === 'race') {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+          moveLane(-1);
+          return true;
+        }
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+          moveLane(1);
+          return true;
+        }
+      }
+      return false;
+    }
 
     function back() {
       if (modalMsg) { modalMsg = ''; return true; }
-      if (state === 'play') { state = 'pause'; return true; }
-      if (state === 'pause') { state = 'play'; return true; }
-      if (state === 'title' || state === 'levelDown' || state === 'over' || state === 'levelClear') {
+      if (state === 'race') { state = 'pause'; return true; }
+      if (state === 'pause') { state = 'race'; return true; }
+      if (state === 'play') { state = 'title'; returnToHub(); return true; }
+      if (state === 'title' || state === 'levelDown' || state === 'over' || state === 'levelClear' || state === 'raceOver') {
+        state = 'title';
         returnToHub();
         return true;
       }
@@ -689,25 +1155,32 @@
     return {
       name: 'racing',
       get state() { return state; },
-      set state(v) { state = v; if (v !== 'play') shakeTime = 0; },
+      set state(v) { state = v; if (v !== 'race') shakeTime = 0; },
       get level() { return level; },
       get lives() { return lives; },
       set lives(v) { lives = v; },
       get question() { return question; },
       get shakeTime() { return shakeTime; },
       get roadSpeed() { return roadSpeed; },
+      get raceProgress() { return raceProgress; },
+      get dodgedCount() { return dodgedCount; },
       get todayFails() { checkDailyReset(); return save.todayFails; },
       set todayFails(v) { save.todayFails = v; persist(); },
       get remainingDailyFails() { return getRemainingDailyFails(); },
       resetDaily() { save.todayFails = 0; save.todayDate = common.getTodayStr(); persist(); },
       onEnter,
       startLevel,
+      startQuizPhase,
+      finishRace() { raceProgress = 1; obstacles = []; raceClearTimer = 0.05; state = 'raceClear'; },
+      selectCard,
+      moveLane,
       triggerWrongReview,
       triggerLevelDown,
       render,
       onPointerDown,
       onPointerMove,
       onPointerUp,
+      onKeyDown,
       back
     };
   }

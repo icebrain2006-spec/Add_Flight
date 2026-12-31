@@ -38,7 +38,7 @@
   const MODES = ['math', 'racing', 'hanja'];
   const MODE_META = {
     math:   { icon: '🚀', name: '숫자 모험',   title: '숫자 모험 (수학 슈팅)',     desc: '별 마법 슈팅 + 덧셈·뺄셈 퀴즈', color: '#ff6fa8', stroke: '#c2255c' },
-    racing: { icon: '🏎️', name: '영어 레이싱', title: '영어 레이싱 (단어 경주)',   desc: '꽃길 레이싱 + 영단어 맞추기',   color: '#845ef7', stroke: '#5f3dc4' },
+    racing: { icon: '🏎️', name: '3D 레이싱',   title: '3D 자동차 레이싱 (피하기 + 영단어)', desc: '3D 자동차 피하기 + 영단어 퀴즈', color: '#845ef7', stroke: '#5f3dc4' },
     hanja:  { icon: '📜', name: '한자 모험',   title: '한자 모험 (숲속 보물찾기)', desc: '과일 잡기 게임 + 8급·7급 한자', color: '#20c997', stroke: '#099268' }
   };
 
@@ -497,22 +497,24 @@
   const mathGame = window.createMathGame ? window.createMathGame(common) : null;
   const racingGame = window.createRacingGame ? window.createRacingGame(common) : null;
   const hanjaGame = window.createHanjaGame ? window.createHanjaGame(common) : null;
+  const jumpGame = window.createJumpGame ? window.createJumpGame(common) : null;
   farmGame = window.createFarm ? window.createFarm(common) : null;
 
   function getGameByMode(mode) {
     if (mode === 'math') return mathGame;
     if (mode === 'racing') return racingGame;
     if (mode === 'hanja') return hanjaGame;
+    if (mode === 'jump') return jumpGame;
     if (mode === 'farm') return farmGame;
     return null;
   }
 
-  // 배정된 게임 + 마법 농장만 진입 허용 (다른 게임 임의 변경 차단!)
+  // 배정된 게임 + 마법 농장 + 이서 점프 진입 허용
   function setMode(mode, force = false) {
     ensureAudio();
     sfx('click');
     if (mode === 'hub') { returnToHub(); return true; }
-    if (mode !== 'farm' && !force && mode !== hubSave.assignedMode) return false;
+    if (mode !== 'farm' && mode !== 'jump' && !force && mode !== hubSave.assignedMode) return false;
 
     const targetGame = getGameByMode(mode);
     if (targetGame) {
@@ -628,9 +630,14 @@
     }, meta.color, '#ffffff');
 
     // 6. 3D 캔디 마법 농장 버튼
-    button(32, 440, W - 64, 66, '🏡  이서의 마법 농장', () => {
+    button(32, 434, W - 64, 62, '🏡  이서의 마법 농장', () => {
       setMode('farm');
     }, '#40c057', '#ffffff');
+
+    // 7. 이서 점프 미니게임 버튼
+    button(32, 510, W - 64, 58, '🏃‍♀️  이서 점프! (미니게임)', () => {
+      setMode('jump');
+    }, '#ff6fa8', '#ffffff');
 
     // 7. 버전만 아주 심플하게 & 상단 미니 버튼 (좌측: 12월 크리스마스 BGM 토글 / 우측: ☁️ 저장·공유)
     if (isChristmasSeason()) {
@@ -642,7 +649,7 @@
       syncModalOpen = true;
     }, '#74c0fc', '#ffffff');
 
-    text('v4.4.0', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
+    text('v4.6.0', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
   }
 
   // 플로팅 포인트, 새 알 배너, 1000P 간식 당첨 팝업 오버레이
@@ -911,7 +918,14 @@
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape' || e.key === 'Backspace') {
       if (handleBack()) e.preventDefault();
+      return;
     }
+    if (activeGame && activeGame.onKeyDown && activeGame.onKeyDown(e)) {
+      e.preventDefault();
+    }
+  });
+  addEventListener('keyup', (e) => {
+    if (activeGame && activeGame.onKeyUp) activeGame.onKeyUp(e);
   });
 
   // ---------- 글로벌 노출 (테스트 훅) ----------
@@ -947,5 +961,6 @@
   window.__mathping = mathGame;
   window.__englishRacing = racingGame;
   window.__hanjaping = hanjaGame;
+  window.__jump = jumpGame;
   window.__farm = farmGame;
 })();
