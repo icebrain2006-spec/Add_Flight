@@ -49,8 +49,9 @@
     const JUMP_BTN_R = 52;
     let jumpBtnPress = 0;
 
-    // 상태: 'title', 'play', 'pause', 'levelClear', 'levelDown', 'over'
+    // 상태: 'title', 'play', 'jumpClear', 'pause', 'levelClear', 'levelDown', 'over'
     let state = 'title';
+    let jumpClearTimer = 0;
     let level = save.level || 1;
     let failPrevLevel = level;
     let nextAssignedMode = null;
@@ -261,9 +262,19 @@
       }
       if (milestoneFlash > 0) milestoneFlash = Math.max(0, milestoneFlash - dt);
 
-      // 목표 점수 달성 시 레벨 클리어!
+      // 목표 점수 달성 시 -> 1단계 클리어 배너 후 배정된 학습 퀴즈로!
       if (score >= targetScore) {
-        completeLevel();
+        sfx('win');
+        obstacles = [];
+        stars = [];
+        shakeTime = 0;
+        if (score > (save.bestScore || 0)) save.bestScore = score;
+        if (level >= (save.max || 1)) save.max = level + 1;
+        save.level = level + 1;
+        level = save.level;
+        persist();
+        jumpClearTimer = 1.5;
+        state = 'jumpClear';
         return;
       }
 
@@ -527,9 +538,16 @@
       }
 
       if (state === 'play') updatePlay(dt);
+      else if (state === 'jumpClear') {
+        jumpClearTimer -= dt;
+        if (jumpClearTimer <= 0) {
+          if (common.launchAssignedStudy) common.launchAssignedStudy();
+          else completeLevel();
+        }
+      }
       else shakeTime = 0;
 
-      if (state === 'play' || state === 'pause') {
+      if (state === 'play' || state === 'jumpClear' || state === 'pause') {
         ctx.save();
         if (shakeTime > 0 && state === 'play') {
           const mag = shakeTime * 12;
@@ -636,6 +654,16 @@
         text(`오늘 남은 도전 기회: ${rem}/3회`, W / 2, 398, 13, rem > 0 ? '#e64980' : '#c92a2a', 'center', null, 700);
 
         button(48, 446, 264, 68, `▶ Lv.${level} 달리기 출발! 💨`, () => startLevel(level), '#ff6fa8', '#ffffff', '클리어하면 다음 랜덤 게임으로 넘어가요!');
+      }
+
+      if (state === 'jumpClear') {
+        ctx.fillStyle = 'rgba(20, 15, 45, 0.45)';
+        ctx.fillRect(0, 0, W, H);
+        panel(210, 190);
+        text('🏃‍♀️ 이서 점프 성공!', W / 2, 260, 24, '#ff4f9a', 'center', '#fff', 800);
+        const sMeta = (common.getStudyMeta && common.getAssignedStudy) ? common.getStudyMeta(common.getAssignedStudy()) : { name: '학습 퀴즈' };
+        text(`이제 ${sMeta.name}를 풀며 포인트를 모아요!`, W / 2, 305, 13.5, '#495057', 'center', null, 700);
+        text('잠시 후 퀴즈 시작! ✨', W / 2, 342, 16, '#7048e8', 'center', null, 800);
       }
 
       if (state === 'pause') {
@@ -748,6 +776,16 @@
     function back() {
       if (modalMsg) { modalMsg = ''; return true; }
       if (state === 'play') { state = 'pause'; return true; }
+      if (state === 'jumpClear') {
+        ctx.fillStyle = 'rgba(20, 15, 45, 0.45)';
+        ctx.fillRect(0, 0, W, H);
+        panel(210, 190);
+        text('🏃‍♀️ 이서 점프 성공!', W / 2, 260, 24, '#ff4f9a', 'center', '#fff', 800);
+        const sMeta = (common.getStudyMeta && common.getAssignedStudy) ? common.getStudyMeta(common.getAssignedStudy()) : { name: '학습 퀴즈' };
+        text(`이제 ${sMeta.name}를 풀며 포인트를 모아요!`, W / 2, 305, 13.5, '#495057', 'center', null, 700);
+        text('잠시 후 퀴즈 시작! ✨', W / 2, 342, 16, '#7048e8', 'center', null, 800);
+      }
+
       if (state === 'pause') { state = 'play'; return true; }
       if (state === 'title' || state === 'levelDown' || state === 'over' || state === 'levelClear') {
         state = 'title';

@@ -315,6 +315,9 @@
     }
 
     function startQuiz() {
+      level = save.level || 1;
+      lives = 2;
+      if (!particles) particles = [];
       const spec = quizSpec(level);
       quiz = {
         spec, idx: 0, prob: makeProblem(spec),
@@ -546,7 +549,13 @@
     function render(dt) {
       time += dt;
       if (state === 'play') updatePlay(dt);
-      if (state === 'clear') { clearT -= dt; if (clearT <= 0) startQuiz(); }
+      if (state === 'clear') {
+        clearT -= dt;
+        if (clearT <= 0) {
+          if (common.launchAssignedStudy) common.launchAssignedStudy();
+          else startQuiz();
+        }
+      }
       if (state === 'quiz') updateQuiz(dt);
       if (state === 'play' || state === 'clear' || state === 'quiz') updateParticles(dt);
 
@@ -559,8 +568,8 @@
         if (state === 'play') drawHud();
         if (state === 'clear') {
           text(`레벨 ${level} 클리어!`, W / 2, H / 2 - 30, 40, '#fff8b0', 'center', '#ff4f9a');
-          const sp = quizSpec(level);
-          text(`이제 수학 문제 ${sp.count}개를 풀어요!`, W / 2, H / 2 + 20, 20, '#fff', 'center', '#8a5cd6');
+          const sMeta = (common.getStudyMeta && common.getAssignedStudy) ? common.getStudyMeta(common.getAssignedStudy()) : { name: '수학 퀴즈' };
+          text(`이제 ${sMeta.name}를 풀어요!`, W / 2, H / 2 + 20, 20, '#fff', 'center', '#8a5cd6');
         }
         if (state === 'pause') {
           ctx.fillStyle = 'rgba(80,40,100,0.35)'; ctx.fillRect(0, 0, W, H);

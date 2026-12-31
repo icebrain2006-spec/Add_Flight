@@ -36,16 +36,23 @@
   }
 
   const MODES = ['math', 'racing', 'hanja', 'jump'];
+  const STUDY_MODES = ['math', 'racing', 'hanja'];
   const MODE_META = {
-    math:   { icon: '🚀', name: '숫자 모험',   title: '숫자 모험 (수학 슈팅)',       desc: '별 마법 슈팅 + 덧셈·뺄셈 퀴즈', color: '#ff6fa8', stroke: '#c2255c' },
-    racing: { icon: '🏎️', name: '3D 레이싱',   title: '3D 자동차 레이싱 (피하기 + 영단어)', desc: '3D 자동차 피하기 + 영단어 퀴즈', color: '#845ef7', stroke: '#5f3dc4' },
-    hanja:  { icon: '📜', name: '한자 모험',   title: '한자 모험 (숲속 보물찾기)',   desc: '과일 잡기 게임 + 8급·7급 한자', color: '#20c997', stroke: '#099268' },
-    jump:   { icon: '🏃‍♀️', name: '이서 점프',   title: '이서 점프 (장애물 달리기)',   desc: '선인장·구름 피하며 목표 점수 달성!', color: '#ff6fa8', stroke: '#c2255c' }
+    math:   { icon: '🚀', name: '별 마법 슈팅',   title: '별 마법 슈팅',   desc: '별 마법 슈팅 게임',       color: '#ff6fa8', stroke: '#c2255c' },
+    racing: { icon: '🏎️', name: '3D 자동차 피하기', title: '3D 자동차 피하기', desc: '3D 도로 자동차 피하기',   color: '#845ef7', stroke: '#5f3dc4' },
+    hanja:  { icon: '🍓', name: '숲속 과일 받기', title: '숲속 과일 받기', desc: '과일·별사탕 받기 게임',   color: '#20c997', stroke: '#099268' },
+    jump:   { icon: '🏃‍♀️', name: '이서 점프',     title: '이서 점프',     desc: '선인장·구름 점프 달리기', color: '#ff6fa8', stroke: '#c2255c' }
+  };
+  const STUDY_META = {
+    math:   { icon: '🔢', name: '수학 퀴즈' },
+    racing: { icon: '🔤', name: '영단어 퀴즈' },
+    hanja:  { icon: '📜', name: '한자 퀴즈' }
   };
 
   const HUB_SAVE_KEY = 'hatchuping_hub_v2';
   const hubSave = {
     assignedMode: null,
+    assignedStudy: null,
     lastMode: null,
     points: 0,
     totalSpentPoints: 0, // 누적 사용 포인트 (1000점마다 간식 당첨!)
@@ -74,13 +81,18 @@
   }
   checkHubDaily();
 
-  function pickRandomMode(excludeMode) {
-    const candidates = MODES.filter(m => m !== excludeMode);
-    return candidates[Math.floor(Math.random() * candidates.length)];
+  function pickRandomMode(excludeMode, list = MODES) {
+    const candidates = list.filter(m => m !== excludeMode);
+    const pool = candidates.length > 0 ? candidates : list;
+    return pool[Math.floor(Math.random() * pool.length)];
   }
 
   if (!hubSave.assignedMode || !MODES.includes(hubSave.assignedMode)) {
-    hubSave.assignedMode = pickRandomMode(null);
+    hubSave.assignedMode = pickRandomMode(null, MODES);
+    persistHub();
+  }
+  if (!hubSave.assignedStudy || !STUDY_MODES.includes(hubSave.assignedStudy)) {
+    hubSave.assignedStudy = pickRandomMode(null, STUDY_MODES);
     persistHub();
   }
 
@@ -147,12 +159,13 @@
     return true;
   }
 
-  // 현재 배정된 게임 클리어 시: 랜덤 게임 교체 + 3회 클리어마다 새 알 1개 지급!
+  // 현재 배정된 게임+학습 클리어 시: 게임(4종)과 학습(3종)을 각각 랜덤 교체 + 3회 클리어마다 새 알 1개 지급!
   let farmGame = null;
-  function onModeCleared(clearedMode) {
-    hubSave.lastMode = clearedMode;
+  function onModeCleared(clearedStudy) {
+    hubSave.lastMode = hubSave.assignedMode;
     hubSave.clearedMissions = (hubSave.clearedMissions || 0) + 1;
-    hubSave.assignedMode = pickRandomMode(clearedMode);
+    hubSave.assignedMode = pickRandomMode(hubSave.assignedMode, MODES);
+    hubSave.assignedStudy = pickRandomMode(clearedStudy || hubSave.assignedStudy, STUDY_MODES);
     persistHub();
 
     if (hubSave.clearedMissions % 3 === 0 && farmGame) {
@@ -481,7 +494,21 @@
     getTotalSpentPoints: () => hubSave.totalSpentPoints || 0,
     getClearedMissions: () => hubSave.clearedMissions || 0,
     getAssignedMode: () => hubSave.assignedMode,
+    getAssignedStudy: () => hubSave.assignedStudy,
     getModeMeta: (m) => MODE_META[m],
+    getStudyMeta: (s) => STUDY_META[s],
+    launchAssignedStudy: () => {
+      const sMode = hubSave.assignedStudy || 'math';
+      const target = getGameByMode(sMode);
+      if (target) {
+        currentMode = sMode;
+        activeGame = target;
+        if (target.startQuizPhase) target.startQuizPhase();
+        else if (target.startQuiz) target.startQuiz();
+        return true;
+      }
+      return false;
+    },
     getPetProgress: () => {
       const animals = farmGame ? farmGame.animals : [];
       if (animals.length > 0) {
@@ -620,15 +647,16 @@
     text(`🍪 ${snackProg} / 1000 P`, W / 2, barY + 7.5, 10, '#5c3d7a', 'center', null, 700);
     ctx.restore();
 
-    // 5. 3D 캔디 게임 출발 버튼
+    // 5. 3D 캔디 게임 출발 버튼 (랜덤 게임 + 랜덤 학습 조합 표시!)
     const mode = hubSave.assignedMode;
     const meta = MODE_META[mode];
+    const studyMeta = STUDY_META[hubSave.assignedStudy] || STUDY_META.math;
     const assignedGame = getGameByMode(mode);
     const curLvl = assignedGame ? assignedGame.level : 1;
 
-    button(32, 350, W - 64, 70, `${meta.icon}  ${meta.name} 출발! (Lv.${curLvl})`, () => {
+    button(32, 350, W - 64, 70, `${meta.icon} ${meta.name} + ${studyMeta.name}`, () => {
       setMode(mode);
-    }, meta.color, '#ffffff');
+    }, meta.color, '#ffffff', `게임(Lv.${curLvl}) 클리어 후 ${studyMeta.icon} ${studyMeta.name}!`);
 
     // 6. 3D 캔디 마법 농장 버튼
     button(32, 440, W - 64, 66, '🏡  이서의 마법 농장', () => {
@@ -645,7 +673,7 @@
       syncModalOpen = true;
     }, '#74c0fc', '#ffffff');
 
-    text('v4.8.2', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
+    text('v4.9.0', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
   }
 
   // 플로팅 포인트, 새 알 배너, 1000P 간식 당첨 팝업 오버레이

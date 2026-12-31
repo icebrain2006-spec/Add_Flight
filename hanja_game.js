@@ -129,6 +129,7 @@
 
     // 2단계 한자 카드 퀴즈 진입
     function startQuizPhase() {
+      level = save.level || 1;
       lives = 2; // 퀴즈 기회 2회 (2번 틀리면 하트 소진 & 레벨 다운)
       currentCorrect = 0;
       requiredCorrect = hanjaLevelTarget(level);
@@ -371,7 +372,10 @@
         updateCatch(dt);
       } else if (state === 'catchClear') {
         catchClearT -= dt;
-        if (catchClearT <= 0) startQuizPhase();
+        if (catchClearT <= 0) {
+          if (common.launchAssignedStudy) common.launchAssignedStudy();
+          else startQuizPhase();
+        }
       } else if (state === 'play') {
         if (quizFinishTimer > 0) {
           quizFinishTimer -= dt;
@@ -445,7 +449,8 @@
           ctx.fillStyle = 'rgba(255,255,255,0.82)';
           rrect(24, H / 2 - 65, W - 48, 125, 22);
           text('🍓 과일 모으기 성공! 🎉', W / 2, H / 2 - 20, 24, '#099268', 'center', '#fff', 800);
-          text('이제 마법의 한자 카드를 맞혀요!', W / 2, H / 2 + 20, 15, '#7048e8', 'center', null, 700);
+          const sMeta = (common.getStudyMeta && common.getAssignedStudy) ? common.getStudyMeta(common.getAssignedStudy()) : { name: '한자 퀴즈' };
+          text(`이제 ${sMeta.name}를 풀어요!`, W / 2, H / 2 + 20, 15, '#7048e8', 'center', null, 700);
         }
 
         if (state === 'catchOver') {

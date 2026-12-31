@@ -162,6 +162,7 @@
 
     // 2단계 영단어 퀴즈 진입
     function startQuizPhase() {
+      level = save.level || 1;
       lives = 2; // 퀴즈 기회 2회
       currentCorrect = 0;
       requiredCorrect = racingLevelTarget(level);
@@ -742,7 +743,10 @@
         updateRace(dt);
       } else if (state === 'raceClear') {
         raceClearTimer -= dt;
-        if (raceClearTimer <= 0) startQuizPhase();
+        if (raceClearTimer <= 0) {
+          if (common.launchAssignedStudy) common.launchAssignedStudy();
+          else startQuizPhase();
+        }
       } else if (state === 'play') {
         updateQuiz(dt);
       } else if (state === 'reviewWrong') {
@@ -811,13 +815,14 @@
         }
       }
 
-      // 1단계 클리어 배너 -> 2단계 영단어 퀴즈 전환
+      // 1단계 클리어 배너 -> 배정된 학습 퀴즈 전환
       if (state === 'raceClear') {
         ctx.fillStyle = 'rgba(20, 15, 45, 0.45)';
         ctx.fillRect(0, 0, W, H);
         panel(210, 190);
-        text('🏁 1단계 레이싱 성공!', W / 2, 260, 24, '#7048e8', 'center', '#fff', 800);
-        text('이제 영단어 퀴즈를 풀며 포인트를 모아요!', W / 2, 305, 13.5, '#495057', 'center', null, 700);
+        text('🏁 3D 레이싱 성공!', W / 2, 260, 24, '#7048e8', 'center', '#fff', 800);
+        const sMeta = (common.getStudyMeta && common.getAssignedStudy) ? common.getStudyMeta(common.getAssignedStudy()) : { name: '영단어 퀴즈' };
+        text(`이제 ${sMeta.name}를 풀며 포인트를 모아요!`, W / 2, 305, 13.5, '#495057', 'center', null, 700);
         text('잠시 후 퀴즈 시작! ✨', W / 2, 342, 16, '#e64980', 'center', null, 800);
       }
 
