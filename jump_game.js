@@ -27,6 +27,7 @@
     checkDailyReset();
 
     function getRemainingDailyFails() {
+      if (common.isTestMode && common.isTestMode()) return 3;
       checkDailyReset();
       return Math.max(0, 3 - (save.todayFails || 0));
     }
@@ -353,8 +354,10 @@
             spawnParticles(PLAYER_X, playerY - 22, '#ff6fa8', 16);
             obstacles.splice(i, 1);
             if (lives <= 0) {
-              save.todayFails = (save.todayFails || 0) + 1;
-              persist();
+              if (!(common.isTestMode && common.isTestMode())) {
+                save.todayFails = (save.todayFails || 0) + 1;
+                persist();
+              }
               triggerLevelDown();
               return;
             }

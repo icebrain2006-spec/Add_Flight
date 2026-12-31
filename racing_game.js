@@ -28,6 +28,7 @@
     checkDailyReset();
 
     function getRemainingDailyFails() {
+      if (common.isTestMode && common.isTestMode()) return 3;
       checkDailyReset();
       return Math.max(0, 3 - (save.todayFails || 0));
     }
@@ -263,8 +264,10 @@
           if (question.items[i] && question.items[i].isCorrect) cs.revealed = true;
         });
       }
-      save.todayFails = (save.todayFails || 0) + 1;
-      persist();
+      if (!(common.isTestMode && common.isTestMode())) {
+        save.todayFails = (save.todayFails || 0) + 1;
+        persist();
+      }
       reviewTimer = REVIEW_DURATION;
       state = 'reviewWrong';
     }
@@ -657,8 +660,10 @@
             obstacles.splice(i, 1);
 
             if (lives <= 0) {
-              save.todayFails = (save.todayFails || 0) + 1;
-              persist();
+              if (!(common.isTestMode && common.isTestMode())) {
+                save.todayFails = (save.todayFails || 0) + 1;
+                persist();
+              }
               shakeTime = 0;
               sfx('over');
               state = getRemainingDailyFails() <= 0 ? 'over' : 'raceOver';

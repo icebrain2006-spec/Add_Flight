@@ -174,7 +174,9 @@
 
   // 현재 배정된 게임+학습 클리어 시: 게임(4종)과 학습(3종)을 각각 랜덤 교체 + 3회 클리어마다 새 알 1개 지급!
   let farmGame = null;
+  let testMode = false;
   function onModeCleared(clearedStudy) {
+    if (testMode) return hubSave.assignedMode;
     hubSave.lastMode = hubSave.assignedMode;
     hubSave.clearedMissions = (hubSave.clearedMissions || 0) + 1;
     hubSave.assignedMode = pickRandomMode(hubSave.assignedMode, MODES);
@@ -488,6 +490,7 @@
   let activeGame = null;
 
   function returnToHub() {
+    testMode = false;
     currentMode = 'hub';
     activeGame = null;
   }
@@ -498,6 +501,7 @@
     getTodayStr,
     isChristmasSeason,
     isBgmEnabled: () => bgmEnabled,
+    isTestMode: () => testMode,
     toggleBgm,
     returnToHub,
     addPoints,
@@ -556,6 +560,7 @@
     sfx('click');
     if (mode === 'hub') { returnToHub(); return true; }
     if (mode !== 'farm' && !force && mode !== hubSave.assignedMode) return false;
+    if (!force) testMode = false;
 
     const targetGame = getGameByMode(mode);
     if (targetGame) {
@@ -689,7 +694,7 @@
       syncModalTab = 'sync';
     }, '#74c0fc', '#ffffff');
 
-    text('v4.9.4', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
+    text('v4.9.5', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
   }
 
   // 플로팅 포인트, 새 알 배너, 1000P 간식 당첨 팝업 오버레이
@@ -843,27 +848,27 @@
 
       if (syncModalTab === 'test') {
         text('1단계 액션 게임 (임의 실행)', W / 2, 166, 13, '#5f3dc4', 'center', null, 800);
-        button(32, 182, 144, 46, '🚀 별 마법 슈팅', () => { syncModalOpen = false; setMode('math', true); }, '#ff6fa8', '#ffffff');
-        button(184, 182, 144, 46, '🏎️ 3D 자동차', () => { syncModalOpen = false; setMode('racing', true); }, '#845ef7', '#ffffff');
-        button(32, 236, 144, 46, '🍓 과일 받기', () => { syncModalOpen = false; setMode('hanja', true); }, '#20c997', '#ffffff');
-        button(184, 236, 144, 46, '🏃‍♀️ 이서 점프', () => { syncModalOpen = false; setMode('jump', true); }, '#ff85c0', '#ffffff');
+        const launchTestAction = (m) => { syncModalOpen = false; testMode = true; setMode(m, true); };
+        const launchTestStudy = (s) => {
+          syncModalOpen = false;
+          testMode = true;
+          const target = getGameByMode(s);
+          if (target) {
+            currentMode = s;
+            activeGame = target;
+            if (target.startQuizPhase) target.startQuizPhase();
+            else if (target.startQuiz) target.startQuiz();
+          }
+        };
+        button(32, 182, 144, 46, '🚀 별 마법 슈팅', () => launchTestAction('math'), '#ff6fa8', '#ffffff');
+        button(184, 182, 144, 46, '🏎️ 3D 자동차', () => launchTestAction('racing'), '#845ef7', '#ffffff');
+        button(32, 236, 144, 46, '🍓 과일 받기', () => launchTestAction('hanja'), '#20c997', '#ffffff');
+        button(184, 236, 144, 46, '🏃‍♀️ 이서 점프', () => launchTestAction('jump'), '#ff85c0', '#ffffff');
 
         text('2단계 학습 퀴즈 (임의 실행)', W / 2, 306, 13, '#d9480f', 'center', null, 800);
-        button(32, 322, 94, 46, '🔢 수학', () => {
-          syncModalOpen = false;
-          hubSave.assignedStudy = 'math';
-          common.launchAssignedStudy();
-        }, '#4dabf7', '#ffffff');
-        button(133, 322, 94, 46, '🔤 영단어', () => {
-          syncModalOpen = false;
-          hubSave.assignedStudy = 'racing';
-          common.launchAssignedStudy();
-        }, '#9775fa', '#ffffff');
-        button(234, 322, 94, 46, '📜 한자', () => {
-          syncModalOpen = false;
-          hubSave.assignedStudy = 'hanja';
-          common.launchAssignedStudy();
-        }, '#38d9a9', '#ffffff');
+        button(32, 322, 94, 46, '🔢 수학', () => launchTestStudy('math'), '#4dabf7', '#ffffff');
+        button(133, 322, 94, 46, '🔤 영단어', () => launchTestStudy('racing'), '#9775fa', '#ffffff');
+        button(234, 322, 94, 46, '📜 한자', () => launchTestStudy('hanja'), '#38d9a9', '#ffffff');
 
         button(32, 386, 296, 46, '🏡 이서의 마법 농장 바로가기', () => { syncModalOpen = false; setMode('farm', true); }, '#40c057', '#ffffff');
         button(32, 440, 296, 46, '💖 일일 게임 기회 초기화 (3/3회)', resetAllDailyGames, '#ff6fa8', '#ffffff');

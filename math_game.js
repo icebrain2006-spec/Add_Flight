@@ -74,6 +74,7 @@
     checkDailyReset();
 
     function getRemainingDailyFails() {
+      if (common.isTestMode && common.isTestMode()) return 3;
       checkDailyReset();
       return Math.max(0, 3 - (save.todayFails || 0));
     }
@@ -140,7 +141,9 @@
 
     function handleHeartDepleted(fromQuiz) {
       checkDailyReset();
-      save.todayFails = (save.todayFails || 0) + 1;
+      if (!(common.isTestMode && common.isTestMode())) {
+        save.todayFails = (save.todayFails || 0) + 1;
+      }
       failPrevLevel = level;
       if (fromQuiz) {
         save.max = Math.max(save.max || 1, failPrevLevel);

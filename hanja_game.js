@@ -27,6 +27,7 @@
     checkDailyReset();
 
     function getRemainingDailyFails() {
+      if (common.isTestMode && common.isTestMode()) return 3;
       checkDailyReset();
       return Math.max(0, 3 - (save.todayFails || 0));
     }
@@ -179,8 +180,10 @@
               catchShake = 0.25;
               spawnParticles(it.x, it.y, '#7950f2', 14);
               if (lives <= 0) {
-                save.todayFails = (save.todayFails || 0) + 1;
-                persist();
+                if (!(common.isTestMode && common.isTestMode())) {
+                  save.todayFails = (save.todayFails || 0) + 1;
+                  persist();
+                }
                 catchShake = 0;
                 sfx('over');
                 state = getRemainingDailyFails() <= 0 ? 'over' : 'catchOver';
@@ -249,7 +252,9 @@
           cardStates.forEach((cs, i) => {
             if (currentProblem.cards[i].isCorrect) cs.revealed = true;
           });
-          save.todayFails = (save.todayFails || 0) + 1;
+          if (!(common.isTestMode && common.isTestMode())) {
+            save.todayFails = (save.todayFails || 0) + 1;
+          }
           failPrevLevel = level;
           save.max = Math.max(save.max || 1, failPrevLevel);
           level = Math.max(1, level - 1);
