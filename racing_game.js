@@ -36,7 +36,7 @@
     const HORIZON_Y = 165;
     const ROAD_LEN_Y = H - HORIZON_Y;
     const CAM_K = 0.78;
-    const PLAYER_Z = 0.22;
+    const PLAYER_Z = 0.30;
 
     function projectZ(z) {
       const t = 1 / (1 + Math.max(0, z) * CAM_K);
@@ -807,11 +807,10 @@
           heart(W - 56 + i * 20, 26, 7.5);
         }
 
-        // 하단 조작 안내
+        // 하단 좌/우 화살표 이동 버튼
         if (state === 'race') {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-          rrect(24, H - 38, W - 48, 28, 14);
-          text('◀ 좌 / 우 터치 또는 드래그로 자동차 피하기! ▶', W / 2, H - 24, 11.5, '#5f3dc4', 'center', null, 700);
+          button(18, H - 82, 146, 64, '◀  왼쪽', () => moveLane(-1), '#845ef7', '#ffffff');
+          button(W - 164, H - 82, 146, 64, '오른쪽  ▶', () => moveLane(1), '#845ef7', '#ffffff');
         }
       }
 
@@ -1086,11 +1085,7 @@
     }
 
     function onPointerDown(p) {
-      if (state === 'race') {
-        dragStartX = p.x;
-        dragStartPos = p;
-        dragMoved = false;
-      } else if (state === 'play' && !waitingNext) {
+      if (state === 'play' && !waitingNext) {
         for (let i = 0; i < 3; i++) {
           const x = CARD_XS[i];
           const y = CARD_Y;
@@ -1102,26 +1097,9 @@
       }
     }
 
-    function onPointerMove(p) {
-      if (state === 'race' && dragStartX !== null) {
-        const dx = p.x - dragStartX;
-        if (Math.abs(dx) > 22) {
-          dragMoved = true;
-          moveLane(dx < 0 ? -1 : 1);
-          dragStartX = p.x;
-        }
-      }
-    }
+    function onPointerMove() {}
 
-    function onPointerUp() {
-      if (state === 'race' && dragStartPos && !dragMoved) {
-        if (dragStartPos.x < W / 2) moveLane(-1);
-        else moveLane(1);
-      }
-      dragStartX = null;
-      dragStartPos = null;
-      dragMoved = false;
-    }
+    function onPointerUp() {}
 
     function onKeyDown(e) {
       if (state === 'race') {
