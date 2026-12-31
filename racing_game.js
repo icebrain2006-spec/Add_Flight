@@ -95,8 +95,21 @@
     const REVIEW_DURATION = 2.0;
     let wrongReviewInfo = null;
 
-    // 파티클 & 스피드라인
+    // 파티클 & 고품질 배기 연기
     let particles = [];
+    let smokePuffs = [];
+    function spawnSmokePuff(x, y, scaleBase = 1) {
+      smokePuffs.push({
+        x, y,
+        vx: rnd(-18, 18),
+        vy: rnd(38, 72),
+        size: 18 * scaleBase,
+        rot: rnd(0, Math.PI * 2),
+        vrot: rnd(-2.2, 2.2),
+        life: 0.48,
+        maxLife: 0.48
+      });
+    }
     function spawnParticles(x, y, color, count = 12) {
       for (let i = 0; i < count; i++) {
         const ang = Math.random() * Math.PI * 2;
@@ -156,6 +169,7 @@
       dodgedCount = 0;
       shakeTime = 0;
       particles = [];
+      smokePuffs = [];
       quizFinishTimer = 0;
       state = 'race';
       sfx('start');
@@ -186,12 +200,10 @@
       }
 
       const carPalettes = [
-        { type: 'sedan', color: '#ff5c8a', dark: '#c92a5a', roof: '#ff9ec4' },
-        { type: 'suv',   color: '#4dabf7', dark: '#1c7ed6', roof: '#a5d8ff' },
-        { type: 'truck', color: '#ffd43b', dark: '#f08c00', roof: '#fff3bf' },
-        { type: 'sedan', color: '#9775fa', dark: '#6741d9', roof: '#d0bfff' },
-        { type: 'suv',   color: '#38d9a9', dark: '#0ca678', roof: '#96f2d7' },
-        { type: 'cone',  color: '#ff922b', dark: '#d9480f', roof: '#ffffff' }
+        { type: 'bunny',    color: '#ff85c0', dark: '#d63384', roof: '#fff0f6' },
+        { type: 'lion',     color: '#ffd43b', dark: '#f08c00', roof: '#fff3bf' },
+        { type: 'elephant', color: '#74c0fc', dark: '#1c7ed6', roof: '#d0ebff' },
+        { type: 'cone',     color: '#ff922b', dark: '#d9480f', roof: '#ffffff' }
       ];
 
       for (let i = 0; i < count; i++) {
@@ -328,7 +340,18 @@
       ctx.closePath();
       ctx.fill();
 
-      // 2. 원근 잔디 & 세그먼트 스트라이프
+      // 2. 원근 잔디 & 세그먼트 스트라이프 (지평선 틈새 비침 방지 기본 레이어 포함)
+      ctx.fillStyle = '#69db7c';
+      ctx.fillRect(0, HORIZON_Y, W, H - HORIZON_Y);
+      ctx.fillStyle = '#4b4458';
+      ctx.beginPath();
+      ctx.moveTo(W / 2 - 18, HORIZON_Y);
+      ctx.lineTo(W / 2 + 18, HORIZON_Y);
+      ctx.lineTo(W / 2 + 168, H);
+      ctx.lineTo(W / 2 - 168, H);
+      ctx.closePath();
+      ctx.fill();
+
       const STEPS = 26;
       const zMax = 10.5;
       const segStep = zMax / STEPS;
@@ -512,6 +535,19 @@
         return;
       }
 
+      if (obs.type === 'bunny' || obs.type === 'lion' || obs.type === 'elephant') {
+        const carSp = common.art && common.art.getSprite ? common.art.getSprite('car_' + obs.type) : null;
+        if (carSp) {
+          const drawW = 74;
+          const drawH = drawW * (carSp.height / Math.max(1, carSp.width));
+          ctx.fillStyle = 'rgba(15, 10, 30, 0.32)';
+          ellipse(0, 3, drawW * 0.44, 10);
+          ctx.drawImage(carSp, -drawW / 2, -drawH + 6, drawW, drawH);
+          ctx.restore();
+          return;
+        }
+      }
+
       const isTruck = obs.type === 'truck';
       const isSuv = obs.type === 'suv';
       const bodyW = isTruck ? 56 : 52;
@@ -605,8 +641,8 @@
       }
 
       if (common.art && common.art.drawYiseoCar && common.art.drawYiseoCar(ctx, 0, 0, 1.0, t, lean)) {
-        if (state === 'race' && Math.random() < 0.35) {
-          spawnParticles(x + rand(-14, 14), y + 32, 'rgba(255,220,240,0.65)', 1);
+        if (state === 'race' && Math.random() < 0.42) {
+          spawnSmokePuff(x + (Math.random() < 0.5 ? -13 : 13), y + 34, 0.95 + Math.abs(lean) * 1.4);
         }
         ctx.restore();
         return;
@@ -744,6 +780,16 @@
         if (p.life <= 0) particles.splice(i, 1);
       }
 
+      for (let i = smokePuffs.length - 1; i >= 0; i--) {
+        const s = smokePuffs[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.rot += s.vrot * dt;
+        s.size += dt * 26;
+        s.life -= dt;
+        if (s.life <= 0) smokePuffs.splice(i, 1);
+      }
+
       if (state === 'race') {
         updateRace(dt);
       } else if (state === 'raceClear') {
@@ -774,6 +820,23 @@
         const sortedObs = obstacles.slice().sort((a, b) => b.z - a.z);
         for (const obs of sortedObs) {
           draw3DObstacle(obs);
+        }
+
+        // 고품질 배기 연기 렌더링 (나노 바나나)
+        const smokeSp = common.art && common.art.getSprite ? common.art.getSprite('race_smoke') : null;
+        for (const s of smokePuffs) {
+          const alpha = Math.max(0, s.life / s.maxLife);
+          ctx.save();
+          ctx.globalAlpha = alpha * 0.88;
+          ctx.translate(s.x, s.y);
+          ctx.rotate(s.rot);
+          if (smokeSp) {
+            ctx.drawImage(smokeSp, -s.size / 2, -s.size / 2, s.size, s.size);
+          } else {
+            ctx.fillStyle = 'rgba(255, 220, 240, 0.75)';
+            circle(0, 0, s.size * 0.35);
+          }
+          ctx.restore();
         }
 
         // 플레이어 레이싱카
@@ -812,10 +875,10 @@
           heart(W - 56 + i * 20, 26, 7.5);
         }
 
-        // 하단 좌/우 화살표 이동 버튼
+        // 하단 좌/우 화살표 이동 버튼 (글씨 없이 아이콘만)
         if (state === 'race') {
-          button(18, H - 82, 146, 64, '◀  왼쪽', () => moveLane(-1), '#845ef7', '#ffffff');
-          button(W - 164, H - 82, 146, 64, '오른쪽  ▶', () => moveLane(1), '#845ef7', '#ffffff');
+          button(18, H - 82, 146, 64, '◀', () => moveLane(-1), '#845ef7', '#ffffff');
+          button(W - 164, H - 82, 146, 64, '▶', () => moveLane(1), '#845ef7', '#ffffff');
         }
       }
 
@@ -1085,8 +1148,15 @@
 
     // ---------- 입력 처리 ----------
     function moveLane(dir) {
+      const prev = currentLane;
       currentLane = clamp(currentLane + dir, 0, 2);
       targetLanePos = currentLane - 1;
+      if (state === 'race' && prev !== currentLane) {
+        const pPlayer = projectZ(PLAYER_Z);
+        const px = laneToWorldX(cartLanePos, pPlayer.roadHalfW);
+        spawnSmokePuff(px - 10, pPlayer.y + 8, 1.25);
+        spawnSmokePuff(px + 10, pPlayer.y + 8, 1.25);
+      }
     }
 
     function onPointerDown(p) {
