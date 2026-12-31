@@ -101,6 +101,10 @@
   let eggBanner = null;      // { timer }
   let snackModal = null;     // { count, t }
   let syncModalOpen = false;
+  let cloudPinOpen = false;
+  let cloudPinInput = '';
+  let cloudPinError = false;
+  const CLOUD_PIN = '0981';
   let syncNotice = '';
   let syncNoticeT = 0;
   let pendingUrlRestore = Sync ? Sync.getPendingUrlRestore() : null;
@@ -670,10 +674,12 @@
       }, bgmEnabled ? '#e03131' : '#adb5bd', '#ffffff');
     }
     button(W - 50, 12, 38, 36, '☁️', () => {
-      syncModalOpen = true;
+      cloudPinOpen = true;
+      cloudPinInput = '';
+      cloudPinError = false;
     }, '#74c0fc', '#ffffff');
 
-    text('v4.9.0', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
+    text('v4.9.1', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
   }
 
   // 플로팅 포인트, 새 알 배너, 1000P 간식 당첨 팝업 오버레이
@@ -738,6 +744,76 @@
       button(54, 392, 252, 58, '엄마에게 보여드렸어요! 💖', () => {
         snackModal = null;
       }, '#ff6fa8', '#ffffff');
+      ctx.restore();
+    }
+
+    // 🔒 구름 버튼 보호자 비밀번호(0981) 입력 모달
+    if (cloudPinOpen) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(20, 15, 40, 0.68)';
+      ctx.fillRect(0, 0, W, H);
+      panel(112, 412, 290);
+
+      text('🔒 보호자 비밀번호', W / 2, 146, 20, '#5f3dc4', 'center', null, 800);
+      text('숫자 4자리를 입력하세요', W / 2, 174, 12.5, '#868e96', 'center', null, 600);
+
+      // 4자리 PIN 표시 박스
+      for (let i = 0; i < 4; i++) {
+        const bx = 76 + i * 54;
+        const by = 196;
+        ctx.fillStyle = cloudPinError ? '#fff5f5' : '#f8f9fa';
+        rrect(bx, by, 44, 48, 12);
+        ctx.strokeStyle = cloudPinError ? '#fa5252' : (i < cloudPinInput.length ? '#7048e8' : '#dee2e6');
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        if (i < cloudPinInput.length) {
+          text('●', bx + 22, by + 24, 20, '#5f3dc4', 'center', null, 800);
+        }
+      }
+
+      if (cloudPinError) {
+        text('비밀번호가 올바르지 않아요!', W / 2, 260, 12, '#e03131', 'center', null, 700);
+      }
+
+      const pressDigit = (d) => {
+        if (cloudPinInput.length >= 4) return;
+        cloudPinError = false;
+        cloudPinInput += d;
+        if (cloudPinInput.length === 4) {
+          if (cloudPinInput === CLOUD_PIN) {
+            cloudPinOpen = false;
+            cloudPinInput = '';
+            cloudPinError = false;
+            syncModalOpen = true;
+            sfx('correct');
+          } else {
+            cloudPinError = true;
+            cloudPinInput = '';
+            sfx('hit');
+          }
+        }
+      };
+
+      const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '닫기'];
+      keys.forEach((k, idx) => {
+        const col = idx % 3;
+        const row = Math.floor(idx / 3);
+        const kx = 64 + col * 80;
+        const ky = 278 + row * 56;
+        const bg = k === '닫기' ? '#adb5bd' : (k === '⌫' ? '#ffa94d' : '#74c0fc');
+        button(kx, ky, 72, 48, k, () => {
+          if (k === '닫기') {
+            cloudPinOpen = false;
+            cloudPinInput = '';
+            cloudPinError = false;
+          } else if (k === '⌫') {
+            cloudPinError = false;
+            cloudPinInput = cloudPinInput.slice(0, -1);
+          } else {
+            pressDigit(k);
+          }
+        }, bg, '#ffffff');
+      });
       ctx.restore();
     }
 
@@ -910,12 +986,12 @@
         return;
       }
     }
-    if (snackModal || syncModalOpen || pendingUrlRestore) return;
+    if (snackModal || cloudPinOpen || syncModalOpen || pendingUrlRestore) return;
     if (activeGame && activeGame.onPointerDown) activeGame.onPointerDown(p);
   }
 
   function handlePointerMove(e) {
-    if (snackModal || syncModalOpen || pendingUrlRestore || !activeGame || !activeGame.onPointerMove) return;
+    if (snackModal || cloudPinOpen || syncModalOpen || pendingUrlRestore || !activeGame || !activeGame.onPointerMove) return;
     activeGame.onPointerMove(getCanvasPos(e));
   }
 
@@ -930,6 +1006,7 @@
 
   function handleBack() {
     if (pendingUrlRestore) { Sync.clearUrlHash(); pendingUrlRestore = null; return true; }
+    if (cloudPinOpen) { cloudPinOpen = false; cloudPinInput = ''; cloudPinError = false; return true; }
     if (syncModalOpen) { syncModalOpen = false; return true; }
     if (snackModal) { snackModal = null; return true; }
     if (activeGame && activeGame.back) {
