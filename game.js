@@ -110,6 +110,14 @@
   let syncNoticeT = 0;
   let pendingUrlRestore = Sync ? Sync.getPendingUrlRestore() : null;
 
+  function resetAllDailyGames() {
+    [mathGame, racingGame, hanjaGame, jumpGame].forEach((g) => {
+      if (g && g.resetDaily) g.resetDaily();
+    });
+    sfx('correct');
+    showSyncNotice('💖 모든 게임 일일 도전 기회(3회) 초기화 완료!');
+  }
+
   function showSyncNotice(msg) {
     syncNotice = msg;
     syncNoticeT = 2.6;
@@ -681,7 +689,7 @@
       syncModalTab = 'sync';
     }, '#74c0fc', '#ffffff');
 
-    text('v4.9.3', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
+    text('v4.9.4', W / 2, H - 16, 10.5, 'rgba(255,255,255,0.85)', 'center', 'rgba(60,90,40,0.45)', 700);
   }
 
   // 플로팅 포인트, 새 알 배너, 1000P 간식 당첨 팝업 오버레이
@@ -858,6 +866,7 @@
         }, '#38d9a9', '#ffffff');
 
         button(32, 386, 296, 46, '🏡 이서의 마법 농장 바로가기', () => { syncModalOpen = false; setMode('farm', true); }, '#40c057', '#ffffff');
+        button(32, 440, 296, 46, '💖 일일 게임 기회 초기화 (3/3회)', resetAllDailyGames, '#ff6fa8', '#ffffff');
       } else {
 
       // 1) 원클릭 공유 링크 복사 (카톡으로 다른 폰에 보내기 최고!)
@@ -928,6 +937,7 @@
           showSyncNotice('클라우드 연결을 해제했어요');
         }, '#adb5bd', '#ffffff');
       }
+      button(34, 460, 292, 36, '💖 일일 게임 기회 초기화 (3/3회)', resetAllDailyGames, '#ff6fa8', '#ffffff');
       } // end syncModalTab === 'sync'
 
       button(90, 502, 180, 44, '닫기', () => { syncModalOpen = false; }, '#adb5bd', '#ffffff');
