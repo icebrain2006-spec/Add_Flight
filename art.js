@@ -52,6 +52,12 @@
     ['acc_glasses',  'sprites/acc_glasses.png'],
     ['acc_flower',   'sprites/acc_flower.png'],
     ['acc_scarf',    'sprites/acc_scarf.png'],
+    ['jump_bg_meadow', 'sprites/jump_bg_meadow.png'],
+    ['jump_cactus',    'sprites/jump_cactus.png'],
+    ['jump_mushroom',  'sprites/jump_mushroom.png'],
+    ['jump_cloud_sky', 'sprites/jump_cloud_sky.png'],
+    ['jump_cloud_bad', 'sprites/jump_cloud_bad.png'],
+    ['jump_star',      'sprites/jump_star.png'],
     // 이서 전용 30종 부위별 착용 아이템 (나노 바나나 3D)
     ['y_head_tiara',     'sprites/y_head_tiara.png'],
     ['y_head_ribbon',    'sprites/y_head_ribbon.png'],
@@ -1887,7 +1893,8 @@
     drawAccessory,
     drawAccessoryIcon,
     drawEgg,
-    drawCatchItem
+    drawCatchItem,
+    getSprite
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

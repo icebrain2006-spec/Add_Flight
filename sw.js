@@ -1,5 +1,5 @@
 // 자동 업데이트 지원(Network-First) + 오프라인 실행용 서비스 워커
-const CACHE = 'yiseo-adventure-v4.7.0';
+const CACHE = 'yiseo-adventure-v4.8.0';
 const FILES = [
   './',
   './index.html',
@@ -40,6 +40,12 @@ const FILES = [
   './sprites/acc_glasses.png',
   './sprites/acc_flower.png',
   './sprites/acc_scarf.png',
+  './sprites/jump_bg_meadow.png',
+  './sprites/jump_cactus.png',
+  './sprites/jump_mushroom.png',
+  './sprites/jump_cloud_sky.png',
+  './sprites/jump_cloud_bad.png',
+  './sprites/jump_star.png',
   './sprites/y_head_tiara.png',
   './sprites/y_head_ribbon.png',
   './sprites/y_head_bunny.png',

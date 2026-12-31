@@ -36,12 +36,18 @@
     }
 
     // 지형 및 물리 상수
-    const GROUND_Y = 472;
+    const GROUND_Y = 446;
     const PLAYER_X = 76;
     const GRAVITY = 1580;
     const JUMP_VY = -575;
     const DOUBLE_JUMP_VY = -510;
     const FAST_FALL_G = 3200;
+
+    // 하단 큰 동그란 점프 버튼 위치
+    const JUMP_BTN_X = W / 2;
+    const JUMP_BTN_Y = 554;
+    const JUMP_BTN_R = 52;
+    let jumpBtnPress = 0;
 
     // 상태: 'title', 'play', 'pause', 'levelClear', 'levelDown', 'over'
     let state = 'title';
@@ -60,7 +66,7 @@
     let distance = 0;
     let lastMilestone = 0;
     let milestoneFlash = 0;
-    let speed = 220;
+    let speed = 193;
 
     // 이서 물리 상태
     let playerY = GROUND_Y;
@@ -126,7 +132,7 @@
       distance = 0;
       lastMilestone = 0;
       milestoneFlash = 0;
-      speed = 215 + Math.min(level, 20) * 4;
+      speed = 193 + Math.min(level, 20) * 3.6;
       playerY = GROUND_Y;
       playerVy = 0;
       jumpsLeft = 2;
@@ -171,6 +177,7 @@
     }
 
     function doJump() {
+      jumpBtnPress = 0.14;
       if (state === 'title') {
         startLevel(level);
         return;
@@ -240,11 +247,12 @@
 
     function updatePlay(dt) {
       runTime += dt;
-      speed = Math.min(440, 215 + Math.min(level, 20) * 4 + runTime * 3.5);
+      speed = Math.min(396, 193 + Math.min(level, 20) * 3.6 + runTime * 3.15);
       distance += speed * dt * 0.055;
       score = Math.floor(distance) + bonusScore;
 
       if (invTimer > 0) invTimer = Math.max(0, invTimer - dt);
+      if (jumpBtnPress > 0) jumpBtnPress = Math.max(0, jumpBtnPress - dt);
 
       const curMile = Math.floor(score / 100);
       if (curMile > lastMilestone && score >= 100) {
@@ -287,8 +295,8 @@
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         spawnObstacle();
-        const minGap = Math.max(0.7, 1.42 - (speed - 215) / 340);
-        spawnTimer = rnd(minGap, minGap + 0.52);
+        const minGap = Math.max(0.76, 1.55 - (speed - 193) / 310);
+        spawnTimer = rnd(minGap, minGap + 0.56);
       }
 
       const duckOffset = (isDucking && playerY >= GROUND_Y - 1) ? 14 : 0;
@@ -349,18 +357,29 @@
 
     function drawSceneBackground() {
       const cycle = (Math.floor(score / 250) % 2 === 1);
-      const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-      if (cycle) {
-        sky.addColorStop(0, '#1f1b3a');
-        sky.addColorStop(0.6, '#3b2d66');
-        sky.addColorStop(1, '#5f3dc4');
+      const getSp = common.art && common.art.getSprite;
+      const bgSp = getSp ? getSp('jump_bg_meadow') : null;
+
+      if (bgSp) {
+        ctx.drawImage(bgSp, 0, 0, W, GROUND_Y + 24);
+        if (cycle) {
+          ctx.fillStyle = 'rgba(28, 22, 62, 0.55)';
+          ctx.fillRect(0, 0, W, GROUND_Y + 24);
+        }
       } else {
-        sky.addColorStop(0, '#74c0fc');
-        sky.addColorStop(0.65, '#c5f6fa');
-        sky.addColorStop(1, '#fff3bf');
+        const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+        if (cycle) {
+          sky.addColorStop(0, '#1f1b3a');
+          sky.addColorStop(0.6, '#3b2d66');
+          sky.addColorStop(1, '#5f3dc4');
+        } else {
+          sky.addColorStop(0, '#74c0fc');
+          sky.addColorStop(0.65, '#c5f6fa');
+          sky.addColorStop(1, '#fff3bf');
+        }
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, GROUND_Y);
       }
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, GROUND_Y);
 
       if (cycle) {
         for (const ns of nightStars) {
@@ -371,34 +390,24 @@
         circle(W - 64, 108, 20);
         ctx.fillStyle = '#2b244e';
         circle(W - 56, 102, 17);
-      } else {
-        ctx.fillStyle = 'rgba(255, 236, 153, 0.45)';
-        circle(W - 66, 108, 30);
-        ctx.fillStyle = '#ffe066';
-        circle(W - 66, 108, 18);
       }
 
-      ctx.fillStyle = cycle ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.88)';
+      const cloudSp = getSp ? getSp('jump_cloud_sky') : null;
       for (const c of clouds) {
         ctx.save();
         ctx.translate(c.x, c.y);
         ctx.scale(c.sc, c.sc);
-        ellipse(0, 0, 26, 11);
-        ellipse(-14, 3, 15, 8);
-        ellipse(14, 3, 16, 8);
+        if (cycle) ctx.globalAlpha = 0.55;
+        if (cloudSp) {
+          ctx.drawImage(cloudSp, -34, -22, 68, 44);
+        } else {
+          ctx.fillStyle = cycle ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.88)';
+          ellipse(0, 0, 26, 11);
+          ellipse(-14, 3, 15, 8);
+          ellipse(14, 3, 16, 8);
+        }
         ctx.restore();
       }
-
-      ctx.fillStyle = cycle ? '#364fc7' : '#b2f2bb';
-      ctx.beginPath();
-      ctx.moveTo(0, GROUND_Y);
-      for (let x = 0; x <= W; x += 24) {
-        const hy = GROUND_Y - 18 - Math.sin((x + groundScroll * 0.4) * 0.025) * 12;
-        ctx.lineTo(x, hy);
-      }
-      ctx.lineTo(W, GROUND_Y);
-      ctx.closePath();
-      ctx.fill();
 
       const groundGrad = ctx.createLinearGradient(0, GROUND_Y, 0, H);
       groundGrad.addColorStop(0, cycle ? '#2b8a3e' : '#8ce99a');
@@ -423,51 +432,54 @@
 
     function drawObstacle(ob) {
       const y = ob.kind === 'cloud' ? ob.y + Math.sin(ob.bobPhase) * 4 : ob.y;
+      const getSp = common.art && common.art.getSprite;
       ctx.save();
       ctx.translate(ob.x, y);
 
       if (ob.kind === 'cloud') {
-        ctx.fillStyle = '#5f3dc4';
-        circle(-10, -12, 11);
-        circle(10, -12, 11);
-        circle(0, -18, 13);
-        ctx.fillStyle = '#7950f2';
-        ellipse(0, -10, 18, 10);
-        ctx.fillStyle = '#fff';
-        circle(-6, -12, 3.2);
-        circle(6, -12, 3.2);
-        ctx.fillStyle = '#2b2440';
-        circle(-6, -12, 1.6);
-        circle(6, -12, 1.6);
+        const badCloudSp = getSp ? getSp('jump_cloud_bad') : null;
+        if (badCloudSp) {
+          ctx.drawImage(badCloudSp, -26, -34, 52, 42);
+        } else {
+          ctx.fillStyle = '#5f3dc4';
+          circle(-10, -12, 11);
+          circle(10, -12, 11);
+          circle(0, -18, 13);
+          ctx.fillStyle = '#7950f2';
+          ellipse(0, -10, 18, 10);
+        }
       } else if (ob.kind === 'mushroom') {
-        ctx.fillStyle = 'rgba(0,0,0,0.14)';
-        ellipse(0, 1, 14, 4);
-        ctx.fillStyle = '#fff3bf';
-        rrect(-7, -16, 14, 16, 5);
-        ctx.fillStyle = '#ff6b6b';
-        ctx.beginPath();
-        ctx.arc(0, -16, 15, Math.PI, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        circle(-6, -22, 3);
-        circle(5, -24, 2.5);
-        circle(1, -18, 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        ellipse(0, 1, 15, 4);
+        const mushSp = getSp ? getSp('jump_mushroom') : null;
+        if (mushSp) {
+          ctx.drawImage(mushSp, -21, -40, 42, 42);
+        } else {
+          ctx.fillStyle = '#fff3bf';
+          rrect(-7, -16, 14, 16, 5);
+          ctx.fillStyle = '#ff6b6b';
+          ctx.beginPath();
+          ctx.arc(0, -16, 15, Math.PI, 0);
+          ctx.closePath();
+          ctx.fill();
+        }
       } else {
         const count = ob.kind === 'cactus2' ? 2 : 1;
+        const cactusSp = getSp ? getSp('jump_cactus') : null;
         for (let c = 0; c < count; c++) {
-          const ox = count === 2 ? (c === 0 ? -10 : 10) : 0;
-          const ch = c === 1 ? 36 : 46;
-          ctx.fillStyle = 'rgba(0,0,0,0.14)';
-          ellipse(ox, 1, 10, 3.5);
-          ctx.fillStyle = '#2b8a3e';
-          rrect(ox - 5.5, -ch, 11, ch, 5);
-          rrect(ox - 12, -ch * 0.65, 8, 5, 2.5);
-          rrect(ox - 12, -ch * 0.65 - 10, 5, 13, 2.5);
-          rrect(ox + 4, -ch * 0.5, 8, 5, 2.5);
-          rrect(ox + 7, -ch * 0.5 - 9, 5, 12, 2.5);
-          ctx.fillStyle = '#ff85c0';
-          circle(ox, -ch - 2, 3.5);
+          const ox = count === 2 ? (c === 0 ? -12 : 12) : 0;
+          const ch = c === 1 ? 42 : 52;
+          const cw = c === 1 ? 34 : 42;
+          ctx.fillStyle = 'rgba(0,0,0,0.16)';
+          ellipse(ox, 1, 11, 4);
+          if (cactusSp) {
+            ctx.drawImage(cactusSp, ox - cw / 2, -ch + 2, cw, ch);
+          } else {
+            ctx.fillStyle = '#2b8a3e';
+            rrect(ox - 5.5, -ch, 11, ch, 5);
+            ctx.fillStyle = '#ff85c0';
+            circle(ox, -ch - 2, 3.5);
+          }
         }
       }
       ctx.restore();
@@ -526,12 +538,17 @@
 
         drawSceneBackground();
 
+        const starSp = common.art && common.art.getSprite ? common.art.getSprite('jump_star') : null;
         for (const st of stars) {
           const sy = st.y + Math.sin(st.bob) * 5;
-          ctx.fillStyle = '#ffd43b';
-          star(st.x, sy, st.r, st.r * 0.48, 5);
-          ctx.fillStyle = '#fff9db';
-          circle(st.x - 2, sy - 2, 2.5);
+          if (starSp) {
+            ctx.drawImage(starSp, st.x - 16, sy - 16, 32, 32);
+          } else {
+            ctx.fillStyle = '#ffd43b';
+            star(st.x, sy, st.r, st.r * 0.48, 5);
+            ctx.fillStyle = '#fff9db';
+            circle(st.x - 2, sy - 2, 2.5);
+          }
         }
 
         for (const ob of obstacles) drawObstacle(ob);
@@ -566,13 +583,32 @@
         }
 
         if (state === 'play') {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-          rrect(24, H - 44, W - 48, 30, 15);
-          text('터치 / 스페이스바: 점프 (한 번 더 누르면 2단 점프!)', W / 2, H - 29, 11.5, '#5f3dc4', 'center', null, 700);
+          // 하단 큰 동그란 점프 버튼!
+          const pressOffset = jumpBtnPress > 0 ? 4 : 0;
+          ctx.save();
+          ctx.fillStyle = 'rgba(180, 40, 105, 0.35)';
+          circle(JUMP_BTN_X, JUMP_BTN_Y + 6, JUMP_BTN_R);
+
+          const btnGrad = ctx.createLinearGradient(0, JUMP_BTN_Y - JUMP_BTN_R, 0, JUMP_BTN_Y + JUMP_BTN_R);
+          btnGrad.addColorStop(0, '#ff85c0');
+          btnGrad.addColorStop(1, '#e64980');
+          ctx.fillStyle = btnGrad;
+          circle(JUMP_BTN_X, JUMP_BTN_Y + pressOffset, JUMP_BTN_R);
+
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(JUMP_BTN_X, JUMP_BTN_Y + pressOffset, JUMP_BTN_R - 2, 0, Math.PI * 2);
+          ctx.stroke();
+
+          text('⬆️', JUMP_BTN_X, JUMP_BTN_Y - 12 + pressOffset, 22, '#ffffff', 'center', null, 800);
+          text('점프!', JUMP_BTN_X, JUMP_BTN_Y + 18 + pressOffset, 18, '#ffffff', 'center', '#c2255c', 800);
+          ctx.restore();
         }
       }
 
       // 타이틀 화면
+      jumpBtnPress = 0.14;
       if (state === 'title') {
         if (common.art && common.art.drawMeadowBackdrop) {
           common.art.drawMeadowBackdrop(ctx, W, H, time, { horizonY: 470, showPath: true });
@@ -679,8 +715,7 @@
 
     function onPointerDown(p) {
       if (state === 'play') {
-        if (p && p.y > GROUND_Y + 25) setDuck(true);
-        else doJump();
+        doJump();
       }
     }
 
