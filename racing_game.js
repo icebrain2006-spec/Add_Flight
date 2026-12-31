@@ -65,7 +65,7 @@
     let targetLanePos = 0;
     let cartInv = 0;
     let roadZOffset = 0;
-    let roadSpeed = 3.68; // z-units / sec (20% 감속)
+    let roadSpeed = 1.89; // z-units / sec (기존 영단어 레이싱보다 살짝 빠른 수준)
     let raceProgress = 0;
     let raceDuration = 18;
     let raceClearTimer = 0;
@@ -146,7 +146,7 @@
       targetLanePos = 0;
       cartInv = 0;
       roadZOffset = 0;
-      roadSpeed = 3.52 + Math.min(level, 25) * 0.08;
+      roadSpeed = 1.85 + Math.min(level, 25) * 0.04;
       raceProgress = 0;
       raceDuration = 16 + Math.min(level, 10) * 0.5;
       raceClearTimer = 0;
@@ -200,7 +200,7 @@
           lane: ln,
           laneOffset: ln - 1,
           z: 9.5 + (i * 0.35),
-          speed: isCone ? 0 : rnd(0.32, 1.12 + Math.min(level, 20) * 0.04),
+          speed: isCone ? 0 : rnd(0.15, 0.45 + Math.min(level, 20) * 0.02),
           type: pal.type,
           color: pal.color,
           darkColor: pal.dark,
@@ -633,7 +633,7 @@
         spawnTimer -= dt;
         if (spawnTimer <= 0) {
           spawnObstacleWave();
-          spawnTimer = Math.max(0.9, 1.72 - Math.min(level, 20) * 0.035);
+          spawnTimer = Math.max(1.35, 2.35 - Math.min(level, 20) * 0.04);
         }
       }
 
