@@ -513,12 +513,18 @@
       ctx.save();
       ctx.translate(PLAYER_X, drawY);
       ctx.scale(duckScaleX, duckScaleY);
-      if (!isGrounded) {
-        // 점프 시 좌우 뒤집힘 없이 위로 도약하는 기울기 유지
-        const jumpTilt = clamp(playerVy * 0.00028, -0.18, 0.14);
+      const jumpSp = (!isGrounded && common.art && common.art.getSprite) ? common.art.getSprite('yiseo_jump') : null;
+      if (jumpSp) {
+        const jumpTilt = clamp(playerVy * 0.00022, -0.14, 0.1);
         ctx.rotate(jumpTilt);
-      }
-      if (common.art && common.art.drawYiseo) {
+        const drawH = 74;
+        const drawW = drawH * (jumpSp.width / Math.max(1, jumpSp.height));
+        ctx.drawImage(jumpSp, -drawW / 2, -drawH * 0.56, drawW, drawH);
+      } else if (common.art && common.art.drawYiseo) {
+        if (!isGrounded) {
+          const jumpTilt = clamp(playerVy * 0.00028, -0.18, 0.14);
+          ctx.rotate(jumpTilt);
+        }
         common.art.drawYiseo(ctx, 0, 0, 0.88, state === 'play' ? runTime : time, false, {
           walking: state === 'play' && isGrounded && !isDucking,
           action: jumpSpinT > 0 ? 'magic' : null,
