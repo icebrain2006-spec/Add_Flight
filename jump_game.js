@@ -513,13 +513,16 @@
       ctx.save();
       ctx.translate(PLAYER_X, drawY);
       ctx.scale(duckScaleX, duckScaleY);
+      if (!isGrounded) {
+        // 점프 시 좌우 뒤집힘 없이 위로 도약하는 기울기 유지
+        const jumpTilt = clamp(playerVy * 0.00028, -0.18, 0.14);
+        ctx.rotate(jumpTilt);
+      }
       if (common.art && common.art.drawYiseo) {
-        const useAction = jumpSpinT > 0 ? 'dance' : null;
-        const actionP = jumpSpinT > 0 ? (1 - jumpSpinT / 0.45) : 0;
         common.art.drawYiseo(ctx, 0, 0, 0.88, state === 'play' ? runTime : time, false, {
           walking: state === 'play' && isGrounded && !isDucking,
-          action: useAction,
-          actionP
+          action: jumpSpinT > 0 ? 'magic' : null,
+          actionP: jumpSpinT > 0 ? (1 - jumpSpinT / 0.45) : 0
         });
       } else {
         ctx.fillStyle = '#ff6fa8';
@@ -604,26 +607,30 @@
         }
 
         if (state === 'play') {
-          // 하단 큰 동그란 점프 버튼!
+          // 하단 나노 바나나 고품질 3D 동그란 점프 버튼!
           const pressOffset = jumpBtnPress > 0 ? 4 : 0;
+          const jumpBtnSp = common.art && common.art.getSprite ? common.art.getSprite('jump_btn') : null;
           ctx.save();
-          ctx.fillStyle = 'rgba(180, 40, 105, 0.35)';
-          circle(JUMP_BTN_X, JUMP_BTN_Y + 6, JUMP_BTN_R);
-
-          const btnGrad = ctx.createLinearGradient(0, JUMP_BTN_Y - JUMP_BTN_R, 0, JUMP_BTN_Y + JUMP_BTN_R);
-          btnGrad.addColorStop(0, '#ff85c0');
-          btnGrad.addColorStop(1, '#e64980');
-          ctx.fillStyle = btnGrad;
-          circle(JUMP_BTN_X, JUMP_BTN_Y + pressOffset, JUMP_BTN_R);
-
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.arc(JUMP_BTN_X, JUMP_BTN_Y + pressOffset, JUMP_BTN_R - 2, 0, Math.PI * 2);
-          ctx.stroke();
-
-          text('⬆️', JUMP_BTN_X, JUMP_BTN_Y - 12 + pressOffset, 22, '#ffffff', 'center', null, 800);
-          text('점프!', JUMP_BTN_X, JUMP_BTN_Y + 18 + pressOffset, 18, '#ffffff', 'center', '#c2255c', 800);
+          if (jumpBtnSp) {
+            ctx.fillStyle = 'rgba(180, 40, 105, 0.28)';
+            circle(JUMP_BTN_X, JUMP_BTN_Y + 6, JUMP_BTN_R - 2);
+            const sz = JUMP_BTN_R * 2.15;
+            ctx.drawImage(jumpBtnSp, JUMP_BTN_X - sz / 2, JUMP_BTN_Y - sz / 2 + pressOffset, sz, sz);
+          } else {
+            ctx.fillStyle = 'rgba(180, 40, 105, 0.35)';
+            circle(JUMP_BTN_X, JUMP_BTN_Y + 6, JUMP_BTN_R);
+            const btnGrad = ctx.createLinearGradient(0, JUMP_BTN_Y - JUMP_BTN_R, 0, JUMP_BTN_Y + JUMP_BTN_R);
+            btnGrad.addColorStop(0, '#ff85c0');
+            btnGrad.addColorStop(1, '#e64980');
+            ctx.fillStyle = btnGrad;
+            circle(JUMP_BTN_X, JUMP_BTN_Y + pressOffset, JUMP_BTN_R);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(JUMP_BTN_X, JUMP_BTN_Y + pressOffset, JUMP_BTN_R - 2, 0, Math.PI * 2);
+            ctx.stroke();
+            text('점프!', JUMP_BTN_X, JUMP_BTN_Y + pressOffset, 20, '#ffffff', 'center', '#c2255c', 800);
+          }
           ctx.restore();
         }
       }

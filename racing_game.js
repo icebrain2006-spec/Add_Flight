@@ -298,47 +298,41 @@
 
     // ---------- 3D 렌더링 헬퍼 ----------
 
-    // 3D 원근 도로 및 하늘·언덕·가로수 렌더링
+    // 3D 원근 도로 및 나노 바나나 하늘·언덕·가로수 렌더링
     function draw3DRoad() {
-      // 1. 하늘 그라데이션
-      const sky = ctx.createLinearGradient(0, 0, 0, HORIZON_Y);
-      sky.addColorStop(0, '#4dabf7');
-      sky.addColorStop(0.55, '#a5d8ff');
-      sky.addColorStop(1, '#ffe8cc');
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, HORIZON_Y + 4);
+      const getSp = common.art && common.art.getSprite;
+      const skyBgSp = getSp ? getSp('jump_bg_meadow') : null;
+      const cloudSp = getSp ? getSp('jump_cloud_sky') : null;
 
-      // 태양 글로우
-      const sunGrad = ctx.createRadialGradient(W / 2, HORIZON_Y - 22, 6, W / 2, HORIZON_Y - 22, 95);
-      sunGrad.addColorStop(0, 'rgba(255, 243, 191, 0.95)');
-      sunGrad.addColorStop(0.35, 'rgba(255, 216, 168, 0.45)');
-      sunGrad.addColorStop(1, 'rgba(255, 216, 168, 0)');
-      ctx.fillStyle = sunGrad;
-      circle(W / 2, HORIZON_Y - 22, 95);
+      // 1. 나노 바나나 3D 동화 하늘 & 먼 언덕 배경
+      if (skyBgSp) {
+        // jump_bg_meadow 상단 하늘+언덕 영역을 지평선까지 꽉 채워 렌더링
+        const srcH = Math.floor(skyBgSp.height * 0.78);
+        ctx.drawImage(skyBgSp, 0, 0, skyBgSp.width, srcH, 0, 0, W, HORIZON_Y + 8);
+      } else {
+        const sky = ctx.createLinearGradient(0, 0, 0, HORIZON_Y);
+        sky.addColorStop(0, '#4dabf7');
+        sky.addColorStop(0.55, '#a5d8ff');
+        sky.addColorStop(1, '#ffe8cc');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, HORIZON_Y + 4);
+      }
 
-      // 구름 (느리게 흐름)
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      // 나노 바나나 3D 구름 (느리게 흐름)
       const cloudShift = (time * 12) % (W + 120);
       for (let i = 0; i < 3; i++) {
         const cx = ((i * 155 + cloudShift) % (W + 100)) - 50;
-        const cy = 62 + (i % 2) * 28;
-        ellipse(cx, cy, 30, 12);
-        ellipse(cx - 16, cy + 4, 18, 9);
-        ellipse(cx + 18, cy + 4, 20, 9);
+        const cy = 72 + (i % 2) * 26;
+        if (cloudSp) {
+          ctx.save();
+          ctx.globalAlpha = 0.9;
+          ctx.drawImage(cloudSp, cx - 34, cy - 22, 68, 44);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          ellipse(cx, cy, 30, 12);
+        }
       }
-
-      // 먼 산/언덕 실루엣 (패럴랙스)
-      const hillShift = -cartLanePos * 14;
-      ctx.fillStyle = '#96f2d7';
-      ctx.beginPath();
-      ctx.moveTo(0, HORIZON_Y);
-      for (let x = 0; x <= W; x += 20) {
-        const hy = HORIZON_Y - 14 - Math.sin((x - hillShift) * 0.022) * 10 - Math.cos((x - hillShift) * 0.045) * 5;
-        ctx.lineTo(x, hy);
-      }
-      ctx.lineTo(W, HORIZON_Y + 4);
-      ctx.closePath();
-      ctx.fill();
 
       // 2. 원근 잔디 & 세그먼트 스트라이프 (지평선 틈새 비침 방지 기본 레이어 포함)
       ctx.fillStyle = '#69db7c';
@@ -875,10 +869,10 @@
           heart(W - 56 + i * 20, 26, 7.5);
         }
 
-        // 하단 좌/우 화살표 이동 버튼 (글씨 없이 아이콘만)
+        // 하단 좌/우 화살표 이동 버튼 (폭 1/2 축소, 글씨 없이 아이콘만)
         if (state === 'race') {
-          button(18, H - 82, 146, 64, '◀', () => moveLane(-1), '#845ef7', '#ffffff');
-          button(W - 164, H - 82, 146, 64, '▶', () => moveLane(1), '#845ef7', '#ffffff');
+          button(18, H - 78, 74, 56, '◀', () => moveLane(-1), '#845ef7', '#ffffff');
+          button(W - 92, H - 78, 74, 56, '▶', () => moveLane(1), '#845ef7', '#ffffff');
         }
       }
 

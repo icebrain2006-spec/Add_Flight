@@ -62,6 +62,7 @@
     ['car_bunny',      'sprites/car_bunny.png'],
     ['car_lion',       'sprites/car_lion.png'],
     ['car_elephant',   'sprites/car_elephant.png'],
+    ['jump_btn',       'sprites/jump_btn.png'],
     // 이서 전용 30종 부위별 착용 아이템 (나노 바나나 3D)
     ['y_head_tiara',     'sprites/y_head_tiara.png'],
     ['y_head_ribbon',    'sprites/y_head_ribbon.png'],
