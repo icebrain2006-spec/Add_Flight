@@ -203,6 +203,8 @@
         { type: 'bunny',    color: '#ff85c0', dark: '#d63384', roof: '#fff0f6' },
         { type: 'lion',     color: '#ffd43b', dark: '#f08c00', roof: '#fff3bf' },
         { type: 'elephant', color: '#74c0fc', dark: '#1c7ed6', roof: '#d0ebff' },
+        { type: 'panda',    color: '#f1f3f5', dark: '#343a40', roof: '#ffffff' },
+        { type: 'fox',      color: '#ff922b', dark: '#d9480f', roof: '#ffe8cc' },
         { type: 'cone',     color: '#ff922b', dark: '#d9480f', roof: '#ffffff' }
       ];
 
@@ -529,7 +531,7 @@
         return;
       }
 
-      if (obs.type === 'bunny' || obs.type === 'lion' || obs.type === 'elephant') {
+      if (obs.type === 'bunny' || obs.type === 'lion' || obs.type === 'elephant' || obs.type === 'panda' || obs.type === 'fox') {
         const carSp = common.art && common.art.getSprite ? common.art.getSprite('car_' + obs.type) : null;
         if (carSp) {
           const drawW = 74;
